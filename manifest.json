@@ -1,0 +1,26 @@
+{
+  "name": "LBDEV",
+  "short_name": "LBDEV",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a101e",
+  "theme_color": "#0a101e",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "description": "site officiel",
+  "id": "./",
+  "lang": "en"
+}
