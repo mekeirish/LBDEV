@@ -731,25 +731,43 @@ const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
         etatApplis.textContent = erreur.message;
       }
     });
-    // Réduit et compresse l'image avant l'envoi
-    async function preparerImage(fichier, tailleMax) {
+    // Convertit toute image (JPEG, PNG, WebP…) en vrai JPEG compressé
+    async function preparerImage(fichier, tailleMax, carree = false) {
       const adresse = URL.createObjectURL(fichier);
       try {
         const image = new Image();
         image.src = adresse;
-        await image.decode();
+        try {
+          await image.decode();
+        } catch {
+          throw new Error("Format non pris en charge. Choisissez une image JPEG ou PNG.");
+        }
 
-        const echelle = Math.min(1, tailleMax / Math.max(image.width, image.height));
+        // Zone gardée : tout, ou un carré qui préserve le haut (visage)
+        let largeur = image.naturalWidth;
+        let hauteur = image.naturalHeight;
+        let x = 0;
+        let y = 0;
+        if (carree) {
+          const cote = Math.min(largeur, hauteur);
+          x = (largeur - cote) / 2;
+          y = (hauteur - cote) * 0.2;
+          largeur = cote;
+          hauteur = cote;
+        }
+
+        const echelle = Math.min(1, tailleMax / Math.max(largeur, hauteur));
         const toile = document.createElement("canvas");
-        toile.width = Math.round(image.width * echelle);
-        toile.height = Math.round(image.height * echelle);
+        toile.width = Math.round(largeur * echelle);
+        toile.height = Math.round(hauteur * echelle);
 
         const dessin = toile.getContext("2d");
+        dessin.imageSmoothingQuality = "high";
         dessin.fillStyle = "#fff";
         dessin.fillRect(0, 0, toile.width, toile.height);
-        dessin.drawImage(image, 0, 0, toile.width, toile.height);
+        dessin.drawImage(image, x, y, largeur, hauteur, 0, 0, toile.width, toile.height);
 
-        return toile.toDataURL("image/jpeg", 0.82).split(",")[1];
+        return toile.toDataURL("image/jpeg", 0.9).split(",")[1];
       } finally {
         URL.revokeObjectURL(adresse);
       }
@@ -770,6 +788,7 @@ const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
       if (champ.type !== "file" || !champ.files.length) return;
 
       const nom = champ.dataset.fichier;
+      const estPhoto = nom === "photo.jpg";
       const etatFichier = champ.parentElement.querySelector("small");
       const champs = document.querySelectorAll("#admin-applis-form input[type=file]");
       champs.forEach(c => c.disabled = true); // un seul envoi à la fois
@@ -778,7 +797,7 @@ const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
       try {
         const contenu = nom.endsWith(".mp4")
           ? await preparerVideo(champ.files[0])
-          : await preparerImage(champ.files[0], nom === "photo.jpg" ? 640 : 1280);
+          : await preparerImage(champ.files[0], estPhoto ? 800 : 1600, estPhoto);
 
         const reponse = await fetch(`${WORKER_URL}/fichiers/${nom}`, {
           method: "PUT",
@@ -792,7 +811,18 @@ const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
         if (reponse.status === 401) deconnecter("Mot de passe incorrect.");
         if (!reponse.ok) throw new Error(resultat.error || "Erreur du serveur");
 
-        etatFichier.textContent = "Envoyé. Visible sur le site dans quelques minutes.";
+        // Aperçu immédiat, sans attendre la publication GitHub
+        if (estPhoto) {
+          const image = new Image();
+          image.alt = "Photo de Brahim Laiche";
+          image.src = "data:image/jpeg;base64," + contenu;
+          document.querySelector(".photo").replaceChildren(image);
+        } else if (nom.endsWith(".jpg")) {
+          const capture = listeApplis.querySelector(`img[src="${nom}"]`);
+          if (capture) capture.src = "data:image/jpeg;base64," + contenu;
+        }
+
+        etatFichier.textContent = "Envoyé. En ligne pour tous d'ici quelques minutes.";
       } catch (erreur) {
         etatFichier.textContent = erreur instanceof TypeError
           ? "Connexion impossible."
