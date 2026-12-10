@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>LBDEV</title>
-  <meta name="description" content="site officiel">
+  <title>Brahim Laiche · Applications, sites et logiciels sur mesure</title>
+  <meta name="description" content="Développeur indépendant : applications mobiles, sites et logiciels sur mesure pour commerçants, entrepreneurs, start-up et développeurs.">
+  <link rel="canonical" href="https://mekeirish.github.io/LBDEV/">
   <style>
     :root {
       --fond: #12151c;
@@ -344,6 +345,104 @@
       .vignette { width: 128px; }
       .vignette-large { width: 240px; }
     }
+    .offre {
+      max-width: 34ch;
+      margin-top: 18px;
+      color: var(--encre);
+      font-size: 1rem;
+      line-height: 1.5;
+    }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 14px;
+      list-style: none;
+    }
+    .badges li {
+      padding: 4px 10px;
+      border: 1px solid var(--trait);
+      border-radius: 8px;
+      color: var(--gris);
+      font-size: .75rem;
+      font-weight: 600;
+      letter-spacing: .02em;
+    }
+    .comptes a.compte-message {
+      border-color: var(--vert-bord);
+      background: var(--vert-fond);
+      color: var(--accent);
+    }
+    .fiche-partager {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      height: 44px;
+      padding: 0 16px;
+      border: 1px solid var(--trait);
+      border-radius: 14px;
+      background: var(--fond);
+      color: var(--encre);
+      font: 600 .9rem system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .stats-tuiles {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .stat-tuile {
+      display: grid;
+      gap: 2px;
+      padding: 14px;
+      border: 1px solid var(--trait);
+      border-radius: 18px;
+      background: var(--panneau);
+    }
+    .stat-tuile strong { font-size: 1.7rem; line-height: 1.15; }
+    .stat-nom { color: var(--gris); font-size: .78rem; }
+    .stats-graphe {
+      margin-top: 10px;
+      padding: 14px;
+      border: 1px solid var(--trait);
+      border-radius: 18px;
+      background: var(--panneau);
+    }
+    .stats-barres {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      height: 90px;
+      margin: 10px 0 6px;
+    }
+    .stats-barre {
+      flex: 1;
+      min-height: 2px;
+      border-radius: 4px 4px 1px 1px;
+      background: var(--accent);
+    }
+    .stats-legende {
+      display: flex;
+      justify-content: space-between;
+      color: var(--gris);
+      font-size: .75rem;
+    }
+    .stats-ligne {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) repeat(3, 52px);
+      gap: 8px;
+      padding: 11px 2px;
+      border-bottom: 1px solid var(--trait);
+      font-size: .9rem;
+      text-align: right;
+    }
+    .stats-ligne span:first-child {
+      overflow: hidden;
+      text-align: left;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .stats-entete { color: var(--gris); font-size: .75rem; }
     @media (max-width: 959px) {
       .page { padding-top: 20px; }
       .marque { display: none; }
@@ -370,7 +469,10 @@
         font-size: .95rem;
         line-height: 1.4;
       }
-      .comptes { grid-column: 1 / -1; margin-top: 18px; }
+      .offre, .badges, .comptes { grid-column: 1 / -1; }
+      .offre { max-width: none; margin-top: 16px; font-size: .95rem; }
+      .badges { margin-top: 12px; }
+      .comptes { margin-top: 16px; }
       section { margin-top: 36px; }
       .applis { gap: 32px; }
     }
@@ -515,35 +617,29 @@
       html { scroll-behavior: auto; }
     }
   </style>
-<meta property="og:title" content="LBDEV">
-<meta name="twitter:title" content="LBDEV">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:site_name" content="LBDEV">
+<meta property="og:title" content="Brahim Laiche · Applications, sites et logiciels sur mesure">
+<meta name="twitter:title" content="Brahim Laiche · Applications, sites et logiciels sur mesure">
 <meta name="application-name" content="LBDEV">
 <meta name="apple-mobile-web-app-title" content="LBDEV">
-<meta property="og:description" content="site officiel">
-<meta name="twitter:description" content="site officiel">
+<meta property="og:description" content="Vous parlez métier, je le traduis en application. Mobile, web et logiciels sur mesure.">
+<meta name="twitter:description" content="Vous parlez métier, je le traduis en application. Mobile, web et logiciels sur mesure.">
 <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="./icon.png">
-<meta property="og:image" content="https://mekeirish.github.io/LBDEV/icon.png">
-<meta name="twitter:image" content="https://mekeirish.github.io/LBDEV/icon.png">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://mekeirish.github.io/LBDEV/partage.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Brahim Laiche, développeur d'applications sur mesure">
+<meta name="twitter:image" content="https://mekeirish.github.io/LBDEV/partage.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <meta property="og:url" content="https://mekeirish.github.io/LBDEV/">
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#0a101e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="./icon.png">
-<link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1320x2868.png">
-<link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1206x2622.png">
-<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1290x2796.png">
-<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1179x2556.png">
-<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1284x2778.png">
-<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1170x2532.png">
-<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1242x2688.png">
-<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="./splash-828x1792.png">
-<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1125x2436.png">
-<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1242x2208.png">
-<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="./splash-750x1334.png">
-<link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="./splash-640x1136.png">
 </head>
 <body>
 
@@ -557,6 +653,14 @@
       </div>
       <h1>Brahim<br>Laiche</h1>
       <p class="phrase">Vous parlez métier, je le traduis en application.</p>
+      <p class="offre">Applications mobiles, sites et logiciels sur mesure pour commerçants, entrepreneurs, start-up et développeurs.</p>
+      <ul class="badges" aria-label="Technologies">
+        <li>PWA</li>
+        <li>Android APK</li>
+        <li>Windows EXE</li>
+        <li>Firebase</li>
+        <li>Cloudflare</li>
+      </ul>
       <ul class="comptes" id="comptes"></ul>
     </header>
 
@@ -606,6 +710,10 @@
         </label>
         <button class="envoyer" type="submit">Entrer</button>
       </form>
+      <details class="admin-applis" id="admin-stats" hidden>
+        <summary class="admin-btn">Statistiques</summary>
+        <div id="admin-stats-contenu"></div>
+      </details>
       <details class="admin-applis" id="admin-applis" hidden>
         <summary class="admin-btn">Mes réalisations</summary>
         <form id="admin-applis-form">
@@ -625,6 +733,7 @@
   </div>
   <dialog class="fiche" id="fiche" aria-labelledby="fiche-nom">
     <div class="fiche-contenu appli">
+      <button type="button" class="fiche-partager" id="fiche-partager">Partager</button>
       <button type="button" class="fiche-fermer" id="fiche-fermer" aria-label="Fermer">✕</button>
       <div id="fiche-ecran"></div>
       <h3 id="fiche-nom"></h3>
@@ -674,6 +783,20 @@ const MENTIONS = {
       li.innerHTML = `<a href="${c.lien}" target="_blank" rel="noopener">${c.nom}</a>`;
       listeComptes.appendChild(li);
     });
+    // Bouton principal à côté des comptes : descend jusqu'au formulaire
+    (function () {
+      const li = document.createElement("li");
+      const lien = document.createElement("a");
+      lien.href = "#formulaire";
+      lien.className = "compte-message";
+      lien.textContent = "Envoyer un message";
+      lien.onclick = e => {
+        e.preventDefault();
+        allerAuFormulaire();
+      };
+      li.appendChild(lien);
+      listeComptes.prepend(li);
+    })();
 
     /* ========== APPLICATIONS ========== */
 
@@ -686,6 +809,16 @@ const MENTIONS = {
       { cle: "site", titre: "Sites", article: "un site", lien: "Je veux le même →" },
       { cle: "logiciel", titre: "Logiciels", article: "un logiciel", lien: "Je veux le même →" }
     ];
+    // « Touristour » → « touristour », « Drive supérette » → « drive-superette »
+    function slugifier(nom) {
+      return nom
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 60);
+    }
     // La position dans la liste donne les fichiers : 1re = appli1.jpg et appli1.mp4
     function afficherApplis(liste) {
       listeApplis.replaceChildren();
@@ -695,7 +828,7 @@ const MENTIONS = {
         liste.forEach((a, i) => {
           if (!a.nom) return; // nom vide = réalisation masquée
           if ((a.cat || "app") !== categorie.cle) return;
-          elements.push({ nom: a.nom, texte: a.texte, numero: i + 1, categorie });
+          elements.push({ nom: a.nom, texte: a.texte, numero: i + 1, categorie, slug: slugifier(a.nom) });
         });
         if (elements.length) listeApplis.appendChild(creerRuban(categorie, elements));
       });
@@ -770,7 +903,7 @@ const MENTIONS = {
       return vignette;
     }
     // La vidéo se charge dès l'ouverture de la fiche : le ▶ démarre aussitôt
-    function preparerLecture(ecran, adresse) {
+    function preparerLecture(ecran, adresse, slug) {
       const video = document.createElement("video");
       video.muted = true;
       video.loop = true;
@@ -798,6 +931,7 @@ const MENTIONS = {
       });
 
       bouton.onclick = () => {
+        compter("video", slug);
         bouton.textContent = "Chargement…";
         bouton.disabled = true;
         video.play().catch(() => {
@@ -827,24 +961,73 @@ const MENTIONS = {
       document.getElementById("fiche-nom").textContent = e.nom;
       document.getElementById("fiche-texte").textContent = e.texte || "";
 
+      const partage = document.getElementById("fiche-partager");
+      partage.textContent = "Partager";
+      partage.onclick = () => partager(e);
+
       const lien = document.getElementById("fiche-lien");
       lien.textContent = e.categorie.lien;
       lien.onclick = clic => {
         clic.preventDefault();
+        compter("demande", e.slug);
         const message = document.querySelector("#formulaire textarea");
         // On ne remplace jamais un texte écrit par le visiteur
         if (!message.value || message.value.startsWith("Bonjour, je voudrais ")) {
           message.value = `Bonjour, je voudrais ${e.categorie.article} comme ${e.nom}.`;
         }
-        apresFermeture = () => document.getElementById("formulaire").scrollIntoView({ block: "start" });
+        apresFermeture = allerAuFormulaire;
         fiche.close();
       };
 
       fiche.classList.toggle("fiche-large", large);
       fiche.showModal();
       document.body.style.overflow = "hidden";
-      history.pushState({ fiche: true }, "");
-      preparerLecture(ecran, `appli${e.numero}.mp4`);
+      // L'adresse devient …/LBDEV/#nom : copiable et partageable
+      history.pushState({ fiche: true }, "", "#" + e.slug);
+      compter("fiche", e.slug);
+      preparerLecture(ecran, `appli${e.numero}.mp4`, e.slug);
+    }
+    async function partager(e) {
+      const bouton = document.getElementById("fiche-partager");
+      const adresse = location.origin + location.pathname + "#" + e.slug;
+
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: e.nom + " · Brahim Laiche", text: e.texte || e.nom, url: adresse });
+        } catch {
+          // partage annulé
+        }
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(adresse);
+        bouton.textContent = "Lien copié ✓";
+      } catch {
+        bouton.textContent = "Copie impossible";
+      }
+      setTimeout(() => { bouton.textContent = "Partager"; }, 2000);
+    }
+    function allerAuFormulaire() {
+      document.getElementById("formulaire").closest("section").scrollIntoView({ block: "start" });
+    }
+    // Ouvre la fiche indiquée dans l'adresse, ex. …/LBDEV/#touristour
+    function ouvrirDepuisLien() {
+      let cle = "";
+      try {
+        cle = decodeURIComponent(location.hash.slice(1));
+      } catch {
+        return;
+      }
+      if (!cle) return;
+
+      const index = applisActuelles.findIndex(a => a.nom && slugifier(a.nom) === cle);
+      if (index < 0) return;
+
+      const a = applisActuelles[index];
+      const categorie = CATEGORIES.find(c => c.cle === (a.cat || "app")) || CATEGORIES[0];
+      // Le retour du téléphone, depuis la fiche, ramène au site et non à la page d'avant
+      history.replaceState(null, "", location.pathname + location.search);
+      ouvrirFiche({ nom: a.nom, texte: a.texte, numero: index + 1, categorie, slug: cle });
     }
     const fiche = document.getElementById("fiche");
     let apresFermeture = null;
@@ -889,7 +1072,7 @@ const MENTIONS = {
       }
     }
     afficherApplis(applisActuelles);
-    chargerApplis();
+    chargerApplis().then(ouvrirDepuisLien);
 
 
 
@@ -958,6 +1141,26 @@ const MENTIONS = {
     try {
       adminToken = localStorage.getItem("lbdev_token") || "";
     } catch {}
+    // Statistiques anonymes : un compteur par jour, sans cookie ni adresse IP
+    function compter(type, cle = "") {
+      if (adminToken) return; // tes propres visites ne comptent pas
+      const corps = new Blob([JSON.stringify({ type, cle })], { type: "text/plain" });
+      try {
+        if (navigator.sendBeacon && navigator.sendBeacon(WORKER_URL + "/stats", corps)) return;
+        fetch(WORKER_URL + "/stats", { method: "POST", body: corps, keepalive: true }).catch(() => {});
+      } catch {
+        // une statistique perdue n'est pas grave
+      }
+    }
+    // Une visite par onglet, même si la page est rechargée
+    try {
+      if (!sessionStorage.getItem("lbdev_vu")) {
+        sessionStorage.setItem("lbdev_vu", "1");
+        compter("visite");
+      }
+    } catch {
+      compter("visite");
+    }
     function memoriserToken(valeur) {
       adminToken = valeur;
       try {
@@ -968,9 +1171,11 @@ const MENTIONS = {
       document.getElementById("admin-connexion").hidden = connecte;
       document.getElementById("admin-actualiser").hidden = !connecte;
       document.getElementById("admin-quitter").hidden = !connecte;
-      const blocApplis = document.getElementById("admin-applis");
-      blocApplis.hidden = !connecte;
-      if (!connecte) blocApplis.open = false;
+      ["admin-stats", "admin-applis"].forEach(id => {
+        const bloc = document.getElementById(id);
+        bloc.hidden = !connecte;
+        if (!connecte) bloc.open = false;
+      });
     }
     function deconnecter(texte) {
       memoriserToken("");
@@ -1132,6 +1337,82 @@ const MENTIONS = {
       }
       lignes.replaceChildren(...applisActuelles.map((a, i) => ligneAppli(a, i + 1)));
       etatApplis.textContent = "";
+    });
+    function afficherStats(d) {
+      const zone = document.getElementById("admin-stats-contenu");
+      const nomDe = cle => {
+        const appli = applisActuelles.find(a => a.nom && slugifier(a.nom) === cle);
+        return appli ? appli.nom : cle;
+      };
+
+      // Quatre chiffres clés : 7 jours en grand, 30 jours en dessous
+      const tuiles = document.createElement("div");
+      tuiles.className = "stats-tuiles";
+      [["visite", "Visites"], ["fiche", "Fiches ouvertes"], ["video", "Vidéos lues"], ["demande", "« Je veux la même »"]]
+        .forEach(([type, libelle]) => {
+          const tuile = document.createElement("div");
+          tuile.className = "stat-tuile";
+          tuile.innerHTML = `<span class="stat-nom"></span><strong></strong><span class="stat-nom"></span>`;
+          const [haut, chiffre, bas] = tuile.children;
+          haut.textContent = libelle;
+          chiffre.textContent = d.semaine[type] || 0;
+          bas.textContent = `7 jours · ${d.mois[type] || 0} sur 30 jours`;
+          tuiles.appendChild(tuile);
+        });
+
+      // Visites des 14 derniers jours
+      const parJour = Object.fromEntries(d.jours.map(j => [j.jour, j.total]));
+      const jours = [];
+      for (let i = 13; i >= 0; i--) {
+        const jour = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+        jours.push({ jour, total: parJour[jour] || 0 });
+      }
+      const max = Math.max(1, ...jours.map(j => j.total));
+
+      const graphe = document.createElement("div");
+      graphe.className = "stats-graphe";
+      graphe.innerHTML = `
+        <span class="stat-nom">Visites des 14 derniers jours</span>
+        <div class="stats-barres"></div>
+        <div class="stats-legende"><span>il y a 14 jours</span><span>aujourd'hui</span></div>
+      `;
+      const barres = graphe.querySelector(".stats-barres");
+      jours.forEach(j => {
+        const barre = document.createElement("div");
+        barre.className = "stats-barre";
+        barre.style.height = (j.total / max) * 100 + "%";
+        barre.title = `${new Date(j.jour).toLocaleDateString("fr-FR")} : ${j.total}`;
+        barres.appendChild(barre);
+      });
+
+      // Ce qui intéresse le plus, sur 30 jours
+      const liste = document.createElement("div");
+      liste.style.marginTop = "14px";
+      const ligne = (cellules, classe) => {
+        const element = document.createElement("div");
+        element.className = classe;
+        cellules.forEach(texte => {
+          const cellule = document.createElement("span");
+          cellule.textContent = texte;
+          element.appendChild(cellule);
+        });
+        liste.appendChild(element);
+      };
+      ligne(["Réalisation (30 jours)", "Fiches", "Vidéos", "Demandes"], "stats-ligne stats-entete");
+      d.realisations.forEach(r => ligne([nomDe(r.cle), r.fiche, r.video, r.demande], "stats-ligne"));
+      if (!d.realisations.length) ligne(["Pas encore de données", "", "", ""], "stats-ligne stats-entete");
+
+      zone.replaceChildren(tuiles, graphe, liste);
+    }
+    document.getElementById("admin-stats").addEventListener("toggle", async e => {
+      if (!e.target.open) return;
+      const zone = document.getElementById("admin-stats-contenu");
+      zone.textContent = "Chargement…";
+      try {
+        afficherStats(await appelAdmin("/stats"));
+      } catch (erreur) {
+        zone.textContent = erreur.message;
+      }
     });
     document.getElementById("admin-ajouter").onclick = () => {
       const lignes = document.getElementById("admin-applis-lignes");
