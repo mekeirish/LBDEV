@@ -344,6 +344,36 @@
       .vignette { width: 128px; }
       .vignette-large { width: 240px; }
     }
+    @media (max-width: 959px) {
+      .page { padding-top: 20px; }
+      .marque { display: none; }
+      header {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        column-gap: 16px;
+        align-items: center;
+      }
+      .photo {
+        grid-row: span 2;
+        width: 84px;
+        height: 84px;
+        border-radius: 26px;
+        margin: 4px;
+      }
+      h1 {
+        align-self: end;
+        margin-bottom: 4px;
+        font-size: 1.9rem;
+      }
+      .phrase {
+        align-self: start;
+        font-size: .95rem;
+        line-height: 1.4;
+      }
+      .comptes { grid-column: 1 / -1; margin-top: 18px; }
+      section { margin-top: 36px; }
+      .applis { gap: 32px; }
+    }
 
     form {
       display: grid;
@@ -739,6 +769,47 @@ const MENTIONS = {
       vignette.onclick = () => ouvrirFiche(e);
       return vignette;
     }
+    // La vidéo se charge dès l'ouverture de la fiche : le ▶ démarre aussitôt
+    function preparerLecture(ecran, adresse) {
+      const video = document.createElement("video");
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.preload = "auto";
+      video.hidden = true;
+
+      const bouton = document.createElement("button");
+      bouton.type = "button";
+      bouton.className = "jouer";
+      bouton.textContent = "▶ Voir en action";
+      bouton.hidden = true;
+
+      // Le bouton n'apparaît que si la vidéo existe
+      video.addEventListener("loadedmetadata", () => {
+        bouton.hidden = false;
+      }, { once: true });
+      video.addEventListener("error", () => {
+        bouton.remove();
+        video.remove();
+      }, { once: true });
+      video.addEventListener("playing", () => {
+        video.hidden = false;
+        bouton.remove();
+      });
+
+      bouton.onclick = () => {
+        bouton.textContent = "Chargement…";
+        bouton.disabled = true;
+        video.play().catch(() => {
+          bouton.textContent = "▶ Voir en action";
+          bouton.disabled = false;
+        });
+      };
+      video.onclick = () => video.paused ? video.play() : video.pause();
+
+      video.src = adresse;
+      ecran.append(video, bouton);
+    }
     function ouvrirFiche(e) {
       const large = e.categorie.cle !== "app";
       const ecran = document.createElement("div");
@@ -773,7 +844,7 @@ const MENTIONS = {
       fiche.showModal();
       document.body.style.overflow = "hidden";
       history.pushState({ fiche: true }, "");
-      ajouterVideo(ecran, { video: `appli${e.numero}.mp4` });
+      preparerLecture(ecran, `appli${e.numero}.mp4`);
     }
     const fiche = document.getElementById("fiche");
     let apresFermeture = null;
@@ -788,7 +859,13 @@ const MENTIONS = {
       if (e.target === fiche) fiche.close();
     });
     fiche.addEventListener("close", () => {
-      document.getElementById("fiche-ecran").replaceChildren(); // arrête la vidéo
+      const video = document.querySelector("#fiche-ecran video");
+      if (video) {
+        video.pause();
+        video.removeAttribute("src");
+        video.load(); // interrompt le téléchargement
+      }
+      document.getElementById("fiche-ecran").replaceChildren();
       document.body.style.overflow = "";
       if (history.state && history.state.fiche) history.back();
       else terminerFermeture();
@@ -815,32 +892,6 @@ const MENTIONS = {
     chargerApplis();
 
 
-    // Le bouton n'apparaît que si la vidéo existe dans le dépôt
-    async function ajouterVideo(ecran, appli) {
-      try {
-        const reponse = await fetch(appli.video, { method: "HEAD" });
-        if (!reponse.ok) return;
-      } catch {
-        return;
-      }
-
-      const bouton = document.createElement("button");
-      bouton.className = "jouer";
-      bouton.textContent = "▶ Voir en action";
-      ecran.appendChild(bouton);
-
-      bouton.onclick = () => {
-        const video = document.createElement("video");
-        video.src = appli.video;
-        video.muted = true;
-        video.loop = true;
-        video.playsInline = true;
-        video.onclick = () => video.paused ? video.play() : video.pause();
-        ecran.appendChild(video);
-        video.play();
-        bouton.remove();
-      };
-    }
 
     /* ========== MESSAGE ========== */
 
@@ -1154,16 +1205,109 @@ const MENTIONS = {
         URL.revokeObjectURL(adresse);
       }
     }
-    function preparerVideo(fichier) {
-      return new Promise((resolve, reject) => {
-        if (fichier.type !== "video/mp4") return reject(new Error("Il faut une vidéo MP4."));
-        if (fichier.size > 5 * 1024 * 1024) return reject(new Error("Vidéo trop lourde (5 Mo maximum)."));
+    // Liste les boîtes d'un MP4 entre debut et fin (format ISO)
+    function lireBoites(octets, debut = 0, fin = octets.length) {
+      const vue = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
+      const boites = [];
+      let pos = debut;
+      while (pos + 8 <= fin) {
+        let taille = vue.getUint32(pos);
+        const type = String.fromCharCode(...octets.subarray(pos + 4, pos + 8));
+        let entete = 8;
+        if (taille === 1) {
+          taille = Number(vue.getBigUint64(pos + 8));
+          entete = 16;
+        } else if (taille === 0) {
+          taille = fin - pos;
+        }
+        if (taille < entete || pos + taille > fin) return null; // fichier illisible
+        boites.push({ type, debut: pos, taille, entete });
+        pos += taille;
+      }
+      return pos === fin ? boites : null;
+    }
+    function estHevc(octets) {
+      const boites = lireBoites(octets);
+      const moov = boites && boites.find(b => b.type === "moov");
+      if (!moov) return false;
+      const texte = new TextDecoder("latin1").decode(octets.subarray(moov.debut, moov.debut + moov.taille));
+      return texte.includes("hvc1") || texte.includes("hev1");
+    }
+    // Les positions des images avancent de la taille du moov déplacé
+    function corrigerDecalages(moov, decalage) {
+      const vue = new DataView(moov.buffer, moov.byteOffset, moov.byteLength);
+      const conteneurs = ["moov", "trak", "mdia", "minf", "stbl"];
 
-        const lecteur = new FileReader();
-        lecteur.onload = () => resolve(lecteur.result.split(",")[1]);
-        lecteur.onerror = () => reject(new Error("Lecture du fichier impossible."));
-        lecteur.readAsDataURL(fichier);
+      const parcourir = (debut, fin) => {
+        const boites = lireBoites(moov, debut, fin);
+        if (!boites) return false;
+        return boites.every(b => {
+          const contenu = b.debut + b.entete;
+          if (conteneurs.includes(b.type)) return parcourir(contenu, b.debut + b.taille);
+          if (b.type !== "stco" && b.type !== "co64") return true;
+
+          const pas = b.type === "stco" ? 4 : 8;
+          const nombre = vue.getUint32(contenu + 4);
+          if (contenu + 8 + nombre * pas > b.debut + b.taille) return false;
+          for (let i = 0; i < nombre; i++) {
+            const p = contenu + 8 + i * pas;
+            if (pas === 4) {
+              const valeur = vue.getUint32(p) + decalage;
+              if (valeur > 0xffffffff) return false;
+              vue.setUint32(p, valeur);
+            } else {
+              vue.setBigUint64(p, vue.getBigUint64(p) + BigInt(decalage));
+            }
+          }
+          return true;
+        });
+      };
+      return parcourir(0, moov.length);
+    }
+    // Place l'index (moov) avant les images : la lecture démarre sans tout télécharger
+    function optimiserMp4(octets) {
+      const boites = lireBoites(octets);
+      if (!boites || boites.some(b => b.type === "moof")) return octets;
+
+      const moov = boites.findIndex(b => b.type === "moov");
+      const premierMdat = boites.findIndex(b => b.type === "mdat");
+      const dernierMdat = boites.map(b => b.type).lastIndexOf("mdat");
+      if (moov < 0 || premierMdat < 0 || moov < premierMdat) return octets; // déjà optimisée
+      if (moov < dernierMdat) return octets; // cas rare, on ne touche à rien
+
+      const boiteMoov = boites[moov];
+      const nouveauMoov = octets.slice(boiteMoov.debut, boiteMoov.debut + boiteMoov.taille);
+      if (!corrigerDecalages(nouveauMoov, boiteMoov.taille)) return octets;
+
+      const resultat = new Uint8Array(octets.length);
+      let ecrit = 0;
+      boites.forEach((b, i) => {
+        if (i === premierMdat) {
+          resultat.set(nouveauMoov, ecrit);
+          ecrit += nouveauMoov.length;
+        }
+        if (i === moov) return;
+        resultat.set(octets.subarray(b.debut, b.debut + b.taille), ecrit);
+        ecrit += b.taille;
       });
+      return resultat;
+    }
+    function enBase64(octets) {
+      let binaire = "";
+      for (let i = 0; i < octets.length; i += 0x8000) {
+        binaire += String.fromCharCode(...octets.subarray(i, i + 0x8000));
+      }
+      return btoa(binaire);
+    }
+    async function preparerVideo(fichier) {
+      if (fichier.type !== "video/mp4") throw new Error("Il faut une vidéo MP4.");
+      if (fichier.size > 5 * 1024 * 1024) throw new Error("Vidéo trop lourde (5 Mo maximum).");
+
+      const octets = new Uint8Array(await fichier.arrayBuffer());
+      if (estHevc(octets)) {
+        throw new Error("Vidéo HEVC, illisible sur beaucoup de navigateurs. Enregistrez-la en H.264 (« Le plus compatible »).");
+      }
+      return enBase64(optimiserMp4(octets));
     }
     document.getElementById("admin-applis-form").addEventListener("change", async e => {
       const champ = e.target;
