@@ -169,6 +169,23 @@
     .etat { min-height: 1.5em; color: var(--gris); }
 
     footer { margin-top: 72px; color: var(--gris); font-size: .85rem; }
+    .whatsapp {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-width: 520px;
+      min-height: 54px;
+      margin-top: 14px;
+      border: 2px solid #128c4a;
+      border-radius: 99px;
+      color: #0d6e39;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .whatsapp[hidden] { display: none; }
+    .mentions { margin-top: 48px; color: var(--gris); font-size: .85rem; }
+    .mentions summary { min-height: 44px; cursor: pointer; }
+    .mentions p { white-space: pre-line; }
     .photo { touch-action: none; }
     .photo img { pointer-events: none; -webkit-user-drag: none; }
     .admin {
@@ -319,7 +336,12 @@
           <button class="envoyer" type="submit">Envoyer</button>
           <p class="etat" id="etat" role="status"></p>
         </form>
+        <a class="whatsapp" id="whatsapp" target="_blank" rel="noopener" hidden>Écrire sur WhatsApp</a>
       </section>
+      <details class="mentions" id="mentions" hidden>
+        <summary>Mentions légales et données</summary>
+        <p id="mentions-texte"></p>
+      </details>
 
       <footer>© <span id="annee"></span> Brahim Laiche · LBDEV</footer>
     </main>
@@ -364,6 +386,15 @@
 
 // Adresse du Worker qui reçoit les messages
 const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
+// Numéro au format 33612345678 (vide = bouton masqué)
+const WHATSAPP = "";
+// Affichées seulement quand l'adresse et le SIRET sont remplis
+const MENTIONS = {
+  adresse: "",
+  siret: "",
+  email: "",
+  telephone: ""
+};
     // Un compte sans lien n'est pas affiché
     const COMPTES = [
       { nom: "GitHub",   lien: "https://github.com/mekeirish" },
@@ -374,24 +405,7 @@ const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
     const APPLIS = [
       {
         nom: "Touristour",
-        texte: "Les lieux et les personnalités à découvrir autour de vous.",
-        image: "appli1.jpg",
-        video: "appli1.mp4",
-        lien: ""
-      },
-      {
-        nom: "Application 2",
-        texte: "Une ligne sur ce qu'elle fait.",
-        image: "appli2.jpg",
-        video: "appli2.mp4",
-        lien: ""
-      },
-      {
-        nom: "Application 3",
-        texte: "Une ligne sur ce qu'elle fait.",
-        image: "appli3.jpg",
-        video: "appli3.mp4",
-        lien: ""
+        texte: "Les lieux et les personnalités à découvrir autour de vous."
       }
     ];
 
@@ -418,7 +432,6 @@ const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
         if (!a.nom) return; // nom vide = application masquée
 
         const numero = i + 1;
-        const lien = APPLIS[i] ? APPLIS[i].lien : "";
         const carte = document.createElement("article");
         carte.className = "appli";
         carte.innerHTML = `
@@ -428,6 +441,7 @@ const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
           </div>
           <h3></h3>
           <p></p>
+          <a class="lien" href="#formulaire">Je veux la même →</a>
         `;
         carte.querySelector("h3").textContent = a.nom;
         carte.querySelector("p").textContent = a.texte;
@@ -436,15 +450,14 @@ const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
         image.alt = "Écran de " + a.nom;
         image.onerror = () => image.remove();
 
-        if (lien) {
-          const essayer = document.createElement("a");
-          essayer.className = "lien";
-          essayer.href = lien;
-          essayer.target = "_blank";
-          essayer.rel = "noopener";
-          essayer.textContent = "Essayer →";
-          carte.appendChild(essayer);
-        }
+        carte.querySelector(".lien").onclick = () => {
+          const message = document.querySelector("#formulaire textarea");
+          const debut = "Bonjour, je voudrais une application comme ";
+          // On ne remplace jamais un texte écrit par le visiteur
+          if (!message.value || message.value.startsWith(debut)) {
+            message.value = debut + a.nom + ".";
+          }
+        };
 
         listeApplis.appendChild(carte);
         ajouterVideo(carte.querySelector(".ecran"), { video: `appli${numero}.mp4` });
@@ -535,6 +548,27 @@ const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
     });
 
     document.getElementById("annee").textContent = new Date().getFullYear();
+    if (WHATSAPP) {
+      const lienWhatsapp = document.getElementById("whatsapp");
+      lienWhatsapp.href = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent("Bonjour, je viens de votre site.");
+      lienWhatsapp.hidden = false;
+    }
+    if (MENTIONS.adresse && MENTIONS.siret) {
+      document.getElementById("mentions-texte").textContent = [
+        "Éditeur : Brahim Laiche, entrepreneur individuel (EI)",
+        "Adresse : " + MENTIONS.adresse,
+        "SIRET : " + MENTIONS.siret,
+        "E-mail : " + MENTIONS.email,
+        "Téléphone : " + MENTIONS.telephone,
+        "Directeur de la publication : Brahim Laiche",
+        "",
+        "Hébergeur : GitHub, Inc., 88 Colin P Kelly Jr St, San Francisco, CA 94107, États-Unis, +1 877 448 4820",
+        "Formulaire : Cloudflare, Inc.",
+        "",
+        "Le nom, le contact et le message envoyés servent uniquement à vous répondre. Une empreinte de l'adresse IP limite les abus. Pour les consulter ou les supprimer, écrivez à l'adresse ci-dessus."
+      ].join("\n");
+      document.getElementById("mentions").hidden = false;
+    }
     let adminToken = "";
     try {
       adminToken = localStorage.getItem("lbdev_token") || "";
