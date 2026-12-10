@@ -7,16 +7,26 @@
   <meta name="description" content="site officiel">
   <style>
     :root {
-      --fond: #f6f4ef;
-      --encre: #161513;
-      --gris: #6d6a63;
-      --trait: #dcd8cf;
-      --accent: #1f3fd6;
+      --fond: #12151c;
+      --panneau: #181c25;
+      --champ: #12151c;
+      --encre: #e8ecf4;
+      --gris: #94a1b5;
+      --trait: #272d3a;
+      --accent: #93c7a4;
+      --vert-fond: #1f2d2b;
+      --vert-bord: #4f705d;
+      --bleu: #93b8e0;
+      --bleu-fond: #1d2735;
+      --bleu-bord: #41587a;
+      color-scheme: dark;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
     body {
-      background: var(--fond);
+      background:
+        radial-gradient(ellipse 100% 460px at 20% 0%, rgba(147, 184, 224, .09), transparent) no-repeat,
+        var(--fond);
       color: var(--encre);
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       line-height: 1.55;
@@ -30,26 +40,31 @@
       padding: 32px 22px calc(48px + env(safe-area-inset-bottom));
     }
 
-    /* ---------- Identité ---------- */
     .marque {
-      font-size: .8rem;
+      display: inline-block;
+      padding: 8px 14px;
+      border: 1px solid var(--trait);
+      border-radius: 14px;
+      background: var(--panneau);
+      font-size: .75rem;
       font-weight: 700;
       letter-spacing: .22em;
-      color: var(--accent);
-      margin-bottom: 28px;
+      color: var(--bleu);
+      margin-bottom: 32px;
     }
     .photo {
-      width: 112px;
-      height: 112px;
-      border-radius: 50%;
+      width: 128px;
+      height: 128px;
+      border-radius: 38px;
       overflow: hidden;
-      background: var(--trait);
+      background: var(--panneau);
       display: grid;
       place-items: center;
       font-size: 2rem;
       font-weight: 700;
       color: var(--gris);
-      margin-bottom: 22px;
+      margin: 0 0 28px 5px;
+      box-shadow: 0 0 0 4px var(--fond), 0 0 0 5px var(--vert-bord);
     }
     .photo img { width: 100%; height: 100%; object-fit: cover; }
     h1 {
@@ -69,24 +84,37 @@
     .comptes a {
       display: inline-flex;
       align-items: center;
-      min-height: 44px;
-      padding: 0 18px;
+      min-height: 46px;
+      padding: 0 20px;
       border: 1px solid var(--trait);
-      border-radius: 99px;
+      border-radius: 16px;
+      background: var(--panneau);
       text-decoration: none;
       font-size: .92rem;
       font-weight: 600;
     }
-    .comptes a:hover { border-color: var(--encre); }
+    .comptes a:hover { border-color: var(--bleu-bord); }
 
     /* ---------- Sections ---------- */
     section { margin-top: 64px; }
     h2 {
-      font-size: 1.5rem;
-      letter-spacing: -.02em;
-      padding-bottom: 14px;
-      border-bottom: 1px solid var(--encre);
-      margin-bottom: 28px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: .95rem;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--gris);
+      margin-bottom: 22px;
+    }
+    h2::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      background: var(--accent);
     }
 
     /* ---------- Applications ---------- */
@@ -96,11 +124,12 @@
       width: 100%;
       max-width: 300px;
       aspect-ratio: 9 / 19;
-      margin: 0 auto 18px;
-      border: 7px solid var(--encre);
-      border-radius: 34px;
+      margin: 0 auto 20px;
+      border: 6px solid #080a0f;
+      border-radius: 36px;
       overflow: hidden;
-      background: var(--trait);
+      background: var(--panneau);
+      box-shadow: 0 0 0 1px var(--trait), 0 20px 36px -20px #000;
     }
     .ecran img,
     .ecran video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -117,12 +146,12 @@
       left: 50%;
       bottom: 18px;
       transform: translateX(-50%);
-      min-height: 44px;
+      min-height: 46px;
       padding: 0 22px;
-      border: 0;
-      border-radius: 99px;
-      background: var(--encre);
-      color: #fff;
+      border: 1px solid rgba(255, 255, 255, .18);
+      border-radius: 16px;
+      background: rgba(18, 21, 28, .88);
+      color: var(--encre);
       font: 600 .9rem system-ui, sans-serif;
       cursor: pointer;
       white-space: nowrap;
@@ -130,22 +159,35 @@
     .appli h3 { font-size: 1.25rem; letter-spacing: -.01em; }
     .appli p { color: var(--gris); margin-top: 4px; }
     .appli .lien {
-      display: inline-block;
-      margin-top: 10px;
-      padding: 6px 0;
-      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      margin-top: 14px;
+      border: 1px solid var(--bleu-bord);
+      border-radius: 16px;
+      background: var(--bleu-fond);
+      color: var(--bleu);
       font-weight: 600;
+      text-decoration: none;
     }
 
-    /* ---------- Message ---------- */
-    form { display: grid; gap: 14px; max-width: 520px; }
+    form {
+      display: grid;
+      gap: 16px;
+      max-width: 520px;
+      padding: 22px 18px;
+      border: 1px solid var(--trait);
+      border-radius: 28px;
+      background: var(--panneau);
+    }
     label { font-size: .9rem; font-weight: 600; display: grid; gap: 6px; }
     input, textarea {
       width: 100%;
       padding: 14px 16px;
       border: 1px solid var(--trait);
-      border-radius: 12px;
-      background: #fff;
+      border-radius: 16px;
+      background: var(--champ);
       color: var(--encre);
       font: 1rem system-ui, sans-serif;
     }
@@ -157,13 +199,14 @@
     }
     .piege { position: absolute; left: -9999px; }
     .envoyer {
-      min-height: 52px;
-      border: 0;
-      border-radius: 12px;
-      background: var(--accent);
-      color: #fff;
+      min-height: 56px;
+      border: 1px solid var(--vert-bord);
+      border-radius: 18px;
+      background: var(--vert-fond);
+      color: var(--accent);
       font: 700 1rem system-ui, sans-serif;
       cursor: pointer;
+      transition: transform .15s ease;
     }
     .envoyer:disabled { opacity: .6; }
     .etat { min-height: 1.5em; color: var(--gris); }
@@ -174,11 +217,12 @@
       align-items: center;
       justify-content: center;
       max-width: 520px;
-      min-height: 54px;
-      margin-top: 14px;
-      border: 2px solid #128c4a;
-      border-radius: 99px;
-      color: #0d6e39;
+      min-height: 56px;
+      margin-top: 12px;
+      border: 1px solid var(--trait);
+      border-radius: 18px;
+      background: var(--panneau);
+      color: var(--accent);
       font-weight: 700;
       text-decoration: none;
     }
@@ -207,11 +251,11 @@
     }
     .admin-titre { width: 100%; font-size: 1.5rem; font-weight: 700; }
     .admin-btn {
-      min-height: 44px;
+      min-height: 46px;
       padding: 0 16px;
       border: 1px solid var(--trait);
-      border-radius: 99px;
-      background: #fff;
+      border-radius: 16px;
+      background: var(--panneau);
       color: var(--encre);
       font: 600 .9rem system-ui, sans-serif;
       cursor: pointer;
@@ -220,8 +264,8 @@
       margin-top: 12px;
       padding: 16px;
       border: 1px solid var(--trait);
-      border-radius: 14px;
-      background: #fff;
+      border-radius: 20px;
+      background: var(--panneau);
       overflow-wrap: anywhere;
       -webkit-user-select: text;
       user-select: text;
@@ -1031,8 +1075,8 @@ input,textarea,[contenteditable="true"]{
 
 <script>
 (function(){
-  var DARK = '#0a101e';
-  var LIGHT = '#ffffff';
+  var DARK = '#12151c';
+  var LIGHT = '#12151c';
   var mq = window.matchMedia('(prefers-color-scheme: dark)');
   function apply(){
     var tag = document.querySelector('meta[name="theme-color"]');
