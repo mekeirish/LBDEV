@@ -342,9 +342,13 @@
       <details class="admin-applis" id="admin-applis" hidden>
         <summary class="admin-btn">Mes applications</summary>
         <form id="admin-applis-form">
+          <label>Ma photo
+            <input type="file" accept="image/*" data-fichier="photo.jpg">
+            <small class="admin-date"></small>
+          </label>
           <div id="admin-applis-lignes"></div>
           <button type="button" class="admin-btn" id="admin-ajouter">+ Ajouter une application</button>
-          <button class="envoyer" type="submit">Enregistrer</button>
+          <button class="envoyer" type="submit">Enregistrer les textes</button>
           <p class="etat" id="admin-applis-etat" role="status"></p>
         </form>
       </details>
@@ -667,12 +671,20 @@ const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
       const ligne = document.createElement("div");
       ligne.className = "admin-ligne";
       ligne.innerHTML = `
-        <div class="admin-date">appli${numero}.jpg · appli${numero}.mp4</div>
+        <div class="admin-date">Application ${numero}</div>
         <label>Nom (vide = masquée)
           <input class="champ-nom" maxlength="40">
         </label>
         <label>Petite description
           <input class="champ-texte" maxlength="160">
+        </label>
+        <label>Capture d'écran
+          <input type="file" accept="image/*" data-fichier="appli${numero}.jpg">
+          <small class="admin-date"></small>
+        </label>
+        <label>Vidéo MP4 (5 Mo maximum)
+          <input type="file" accept="video/mp4" data-fichier="appli${numero}.mp4">
+          <small class="admin-date"></small>
         </label>
       `;
       ligne.querySelector(".champ-nom").value = appli.nom;
@@ -717,6 +729,77 @@ const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
         etatApplis.textContent = "Enregistré. Le site est à jour.";
       } catch (erreur) {
         etatApplis.textContent = erreur.message;
+      }
+    });
+    // Réduit et compresse l'image avant l'envoi
+    async function preparerImage(fichier, tailleMax) {
+      const adresse = URL.createObjectURL(fichier);
+      try {
+        const image = new Image();
+        image.src = adresse;
+        await image.decode();
+
+        const echelle = Math.min(1, tailleMax / Math.max(image.width, image.height));
+        const toile = document.createElement("canvas");
+        toile.width = Math.round(image.width * echelle);
+        toile.height = Math.round(image.height * echelle);
+
+        const dessin = toile.getContext("2d");
+        dessin.fillStyle = "#fff";
+        dessin.fillRect(0, 0, toile.width, toile.height);
+        dessin.drawImage(image, 0, 0, toile.width, toile.height);
+
+        return toile.toDataURL("image/jpeg", 0.82).split(",")[1];
+      } finally {
+        URL.revokeObjectURL(adresse);
+      }
+    }
+    function preparerVideo(fichier) {
+      return new Promise((resolve, reject) => {
+        if (fichier.type !== "video/mp4") return reject(new Error("Il faut une vidéo MP4."));
+        if (fichier.size > 5 * 1024 * 1024) return reject(new Error("Vidéo trop lourde (5 Mo maximum)."));
+
+        const lecteur = new FileReader();
+        lecteur.onload = () => resolve(lecteur.result.split(",")[1]);
+        lecteur.onerror = () => reject(new Error("Lecture du fichier impossible."));
+        lecteur.readAsDataURL(fichier);
+      });
+    }
+    document.getElementById("admin-applis-form").addEventListener("change", async e => {
+      const champ = e.target;
+      if (champ.type !== "file" || !champ.files.length) return;
+
+      const nom = champ.dataset.fichier;
+      const etatFichier = champ.parentElement.querySelector("small");
+      const champs = document.querySelectorAll("#admin-applis-form input[type=file]");
+      champs.forEach(c => c.disabled = true); // un seul envoi à la fois
+      etatFichier.textContent = "Envoi en cours…";
+
+      try {
+        const contenu = nom.endsWith(".mp4")
+          ? await preparerVideo(champ.files[0])
+          : await preparerImage(champ.files[0], nom === "photo.jpg" ? 640 : 1280);
+
+        const reponse = await fetch(`${WORKER_URL}/fichiers/${nom}`, {
+          method: "PUT",
+          headers: {
+            Authorization: "Bearer " + adminToken,
+            "Content-Type": "text/plain"
+          },
+          body: contenu
+        });
+        const resultat = await reponse.json().catch(() => ({}));
+        if (reponse.status === 401) deconnecter("Mot de passe incorrect.");
+        if (!reponse.ok) throw new Error(resultat.error || "Erreur du serveur");
+
+        etatFichier.textContent = "Envoyé. Visible sur le site dans quelques minutes.";
+      } catch (erreur) {
+        etatFichier.textContent = erreur instanceof TypeError
+          ? "Connexion impossible."
+          : erreur.message;
+      } finally {
+        champs.forEach(c => c.disabled = false);
+        champ.value = "";
       }
     });
   </script>
