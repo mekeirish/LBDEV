@@ -117,8 +117,12 @@
       background: var(--accent);
     }
 
-    /* ---------- Applications ---------- */
-    .applis { display: grid; gap: 44px; }
+    /* ---------- Réalisations ---------- */
+    .applis {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 44px;
+    }
     .ecran {
       position: relative;
       width: 100%;
@@ -170,6 +174,175 @@
       color: var(--bleu);
       font-weight: 600;
       text-decoration: none;
+    }
+    .ruban-tete {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .ruban-tete h2 { margin-bottom: 0; }
+    .ruban-compte {
+      padding: 2px 8px;
+      border: 1px solid var(--trait);
+      border-radius: 8px;
+      color: var(--gris);
+      font-size: .75rem;
+      letter-spacing: 0;
+    }
+    .ruban-fleches { display: flex; gap: 8px; }
+    .ruban-fleches[hidden] { display: none; }
+    .ruban-fleche {
+      width: 40px;
+      height: 40px;
+      border: 1px solid var(--trait);
+      border-radius: 12px;
+      background: var(--panneau);
+      color: var(--encre);
+      font: 600 1.3rem/1 system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .ruban-fleche:disabled { opacity: .35; cursor: default; }
+    @media (hover: none) {
+      .ruban-fleches { display: none; }
+    }
+    .ruban-piste {
+      display: flex;
+      gap: 14px;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scroll-snap-type: x proximity;
+      scroll-padding-inline: 22px;
+      margin: 0 -22px;
+      padding: 4px 22px 10px;
+      scrollbar-width: none;
+    }
+    .ruban-piste::-webkit-scrollbar { display: none; }
+    .ruban-piste.a-suite {
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+    }
+    .vignette {
+      flex: 0 0 auto;
+      width: 112px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--encre);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      scroll-snap-align: start;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .vignette-large { width: 216px; }
+    .vignette-image {
+      position: relative;
+      display: block;
+      aspect-ratio: 9 / 19;
+      border: 3px solid #080a0f;
+      border-radius: 20px;
+      overflow: hidden;
+      background: var(--panneau);
+      box-shadow: 0 0 0 1px var(--trait);
+      transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .vignette-large .vignette-image { aspect-ratio: 16 / 10; border-radius: 12px; }
+    .vignette-image img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top;
+    }
+    .vignette-lettre {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      color: var(--gris);
+      font-size: 1.6rem;
+      font-weight: 700;
+    }
+    .vignette-nom {
+      display: block;
+      margin-top: 10px;
+      overflow: hidden;
+      font-size: .9rem;
+      font-weight: 600;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .vignette:active .vignette-image { transform: scale(.97); }
+    @media (hover: hover) {
+      .vignette:hover .vignette-image { box-shadow: 0 0 0 1px var(--bleu-bord); }
+    }
+    .fiche {
+      width: min(100% - 32px, 400px);
+      max-width: none;
+      max-height: calc(100dvh - 32px);
+      margin: auto;
+      padding: 0;
+      border: 1px solid var(--trait);
+      border-radius: 28px;
+      background: var(--panneau);
+      color: var(--encre);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .fiche-large { width: min(100% - 32px, 680px); }
+    .fiche::backdrop { background: rgba(6, 8, 12, .8); }
+    .fiche-contenu { position: relative; padding: 64px 18px 22px; }
+    .fiche-fermer {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 44px;
+      height: 44px;
+      border: 1px solid var(--trait);
+      border-radius: 14px;
+      background: var(--fond);
+      color: var(--encre);
+      font-size: 1.05rem;
+      cursor: pointer;
+    }
+    #fiche-ecran .ecran {
+      width: auto;
+      height: min(58dvh, 560px);
+      max-width: 100%;
+    }
+    #fiche-ecran .ecran-large {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 10;
+      border-width: 4px;
+      border-radius: 14px;
+    }
+    #fiche-ecran img { object-position: top; }
+    .fiche p:empty { display: none; }
+    @keyframes fiche-entree {
+      from { opacity: 0; transform: translateY(16px); }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .fiche[open] { animation: fiche-entree .22s ease-out; }
+    }
+    select {
+      width: 100%;
+      min-height: 50px;
+      padding: 0 16px;
+      border: 1px solid var(--trait);
+      border-radius: 16px;
+      background: var(--champ);
+      color: var(--encre);
+      font: 1rem system-ui, sans-serif;
+    }
+    @media (min-width: 960px) {
+      .page > main { min-width: 0; }
+      .ruban-piste { margin: 0; padding: 4px 2px 10px; scroll-padding-inline: 2px; }
+      .vignette { width: 128px; }
+      .vignette-large { width: 240px; }
     }
 
     form {
@@ -288,7 +461,6 @@
 
     /* ---------- Tablette ---------- */
     @media (min-width: 620px) {
-      .applis { grid-template-columns: repeat(2, 1fr); gap: 44px 32px; }
     }
 
     /* ---------- PC ---------- */
@@ -360,7 +532,6 @@
 
     <main>
       <section>
-        <h2>Applications</h2>
         <div class="applis" id="applis"></div>
       </section>
 
@@ -406,14 +577,14 @@
         <button class="envoyer" type="submit">Entrer</button>
       </form>
       <details class="admin-applis" id="admin-applis" hidden>
-        <summary class="admin-btn">Mes applications</summary>
+        <summary class="admin-btn">Mes réalisations</summary>
         <form id="admin-applis-form">
           <label>Ma photo
             <input type="file" accept="image/*" data-fichier="photo.jpg">
             <small class="admin-date"></small>
           </label>
           <div id="admin-applis-lignes"></div>
-          <button type="button" class="admin-btn" id="admin-ajouter">+ Ajouter une application</button>
+          <button type="button" class="admin-btn" id="admin-ajouter">+ Ajouter une réalisation</button>
           <button class="envoyer" type="submit">Enregistrer les textes</button>
           <p class="etat" id="admin-applis-etat" role="status"></p>
         </form>
@@ -422,6 +593,15 @@
       <div id="admin-liste"></div>
     </div>
   </div>
+  <dialog class="fiche" id="fiche" aria-labelledby="fiche-nom">
+    <div class="fiche-contenu appli">
+      <button type="button" class="fiche-fermer" id="fiche-fermer" aria-label="Fermer">✕</button>
+      <div id="fiche-ecran"></div>
+      <h3 id="fiche-nom"></h3>
+      <p id="fiche-texte"></p>
+      <a class="lien" id="fiche-lien" href="#formulaire">Je veux la même →</a>
+    </div>
+  </dialog>
 
   <script>
     /* ========== À PERSONNALISER ========== */
@@ -446,10 +626,12 @@ const MENTIONS = {
       { nom: "Malt",     lien: "" }
     ];
 
+    // cat : "app", "site" ou "logiciel"
     const APPLIS = [
       {
         nom: "Touristour",
-        texte: "Les lieux et les personnalités à découvrir autour de vous."
+        texte: "Les lieux et les personnalités à découvrir autour de vous.",
+        cat: "app"
       }
     ];
 
@@ -467,46 +649,154 @@ const MENTIONS = {
 
     const listeApplis = document.getElementById("applis");
     // Remplacé par la liste enregistrée dans le worker
-    let applisActuelles = APPLIS.map(({ nom, texte }) => ({ nom, texte }));
-    // La position donne les fichiers : 1re = appli1.jpg et appli1.mp4
+    let applisActuelles = APPLIS.map(a => ({ ...a }));
+    // Un ruban par catégorie, dans cet ordre ; un ruban vide est masqué
+    const CATEGORIES = [
+      { cle: "app", titre: "Applications", article: "une application", lien: "Je veux la même →" },
+      { cle: "site", titre: "Sites", article: "un site", lien: "Je veux le même →" },
+      { cle: "logiciel", titre: "Logiciels", article: "un logiciel", lien: "Je veux le même →" }
+    ];
+    // La position dans la liste donne les fichiers : 1re = appli1.jpg et appli1.mp4
     function afficherApplis(liste) {
       listeApplis.replaceChildren();
 
-      liste.forEach((a, i) => {
-        if (!a.nom) return; // nom vide = application masquée
-
-        const numero = i + 1;
-        const carte = document.createElement("article");
-        carte.className = "appli";
-        carte.innerHTML = `
-          <div class="ecran">
-            <span class="vide">Capture à venir</span>
-            <img src="appli${numero}.jpg" alt="" loading="lazy">
-          </div>
-          <h3></h3>
-          <p></p>
-          <a class="lien" href="#formulaire">Je veux la même →</a>
-        `;
-        carte.querySelector("h3").textContent = a.nom;
-        carte.querySelector("p").textContent = a.texte;
-
-        const image = carte.querySelector("img");
-        image.alt = "Écran de " + a.nom;
-        image.onerror = () => image.remove();
-
-        carte.querySelector(".lien").onclick = () => {
-          const message = document.querySelector("#formulaire textarea");
-          const debut = "Bonjour, je voudrais une application comme ";
-          // On ne remplace jamais un texte écrit par le visiteur
-          if (!message.value || message.value.startsWith(debut)) {
-            message.value = debut + a.nom + ".";
-          }
-        };
-
-        listeApplis.appendChild(carte);
-        ajouterVideo(carte.querySelector(".ecran"), { video: `appli${numero}.mp4` });
+      CATEGORIES.forEach(categorie => {
+        const elements = [];
+        liste.forEach((a, i) => {
+          if (!a.nom) return; // nom vide = réalisation masquée
+          if ((a.cat || "app") !== categorie.cle) return;
+          elements.push({ nom: a.nom, texte: a.texte, numero: i + 1, categorie });
+        });
+        if (elements.length) listeApplis.appendChild(creerRuban(categorie, elements));
       });
     }
+    function creerRuban(categorie, elements) {
+      const ruban = document.createElement("div");
+      ruban.className = "ruban";
+      ruban.innerHTML = `
+        <div class="ruban-tete">
+          <h2></h2>
+          <div class="ruban-fleches" hidden>
+            <button type="button" class="ruban-fleche" aria-label="Précédent">‹</button>
+            <button type="button" class="ruban-fleche" aria-label="Suivant">›</button>
+          </div>
+        </div>
+        <div class="ruban-piste"></div>
+      `;
+
+      const titre = ruban.querySelector("h2");
+      const compte = document.createElement("span");
+      compte.className = "ruban-compte";
+      compte.textContent = elements.length;
+      titre.append(categorie.titre, compte);
+
+      const piste = ruban.querySelector(".ruban-piste");
+      elements.forEach(e => piste.appendChild(creerVignette(e)));
+
+      // Flèches pour la souris ; au doigt, on fait glisser
+      const fleches = ruban.querySelector(".ruban-fleches");
+      const [precedent, suivant] = fleches.querySelectorAll("button");
+      const doux = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      const majFleches = () => {
+        const max = piste.scrollWidth - piste.clientWidth;
+        fleches.hidden = max <= 4;
+        precedent.disabled = piste.scrollLeft <= 4;
+        suivant.disabled = piste.scrollLeft >= max - 4;
+        piste.classList.toggle("a-suite", piste.scrollLeft < max - 4);
+      };
+      const defiler = sens => piste.scrollBy({
+        left: sens * piste.clientWidth * 0.8,
+        behavior: doux ? "smooth" : "auto"
+      });
+
+      precedent.onclick = () => defiler(-1);
+      suivant.onclick = () => defiler(1);
+      piste.addEventListener("scroll", majFleches, { passive: true });
+      new ResizeObserver(majFleches).observe(piste);
+
+      return ruban;
+    }
+    function creerVignette(e) {
+      const vignette = document.createElement("button");
+      vignette.type = "button";
+      vignette.className = e.categorie.cle === "app" ? "vignette" : "vignette vignette-large";
+      vignette.innerHTML = `
+        <span class="vignette-image">
+          <span class="vignette-lettre"></span>
+          <img alt="" loading="lazy" decoding="async">
+        </span>
+        <span class="vignette-nom"></span>
+      `;
+      vignette.querySelector(".vignette-lettre").textContent = e.nom.charAt(0).toUpperCase();
+      vignette.querySelector(".vignette-nom").textContent = e.nom;
+      vignette.setAttribute("aria-label", "Voir " + e.nom);
+
+      const image = vignette.querySelector("img");
+      image.onerror = () => image.remove();
+      image.src = `appli${e.numero}.jpg`;
+
+      vignette.onclick = () => ouvrirFiche(e);
+      return vignette;
+    }
+    function ouvrirFiche(e) {
+      const large = e.categorie.cle !== "app";
+      const ecran = document.createElement("div");
+      ecran.className = large ? "ecran ecran-large" : "ecran";
+      ecran.innerHTML = `
+        <span class="vide">Capture à venir</span>
+        <img alt="">
+      `;
+      const image = ecran.querySelector("img");
+      image.alt = "Écran de " + e.nom;
+      image.onerror = () => image.remove();
+      image.src = `appli${e.numero}.jpg`;
+
+      document.getElementById("fiche-ecran").replaceChildren(ecran);
+      document.getElementById("fiche-nom").textContent = e.nom;
+      document.getElementById("fiche-texte").textContent = e.texte || "";
+
+      const lien = document.getElementById("fiche-lien");
+      lien.textContent = e.categorie.lien;
+      lien.onclick = clic => {
+        clic.preventDefault();
+        const message = document.querySelector("#formulaire textarea");
+        // On ne remplace jamais un texte écrit par le visiteur
+        if (!message.value || message.value.startsWith("Bonjour, je voudrais ")) {
+          message.value = `Bonjour, je voudrais ${e.categorie.article} comme ${e.nom}.`;
+        }
+        apresFermeture = () => document.getElementById("formulaire").scrollIntoView({ block: "start" });
+        fiche.close();
+      };
+
+      fiche.classList.toggle("fiche-large", large);
+      fiche.showModal();
+      document.body.style.overflow = "hidden";
+      history.pushState({ fiche: true }, "");
+      ajouterVideo(ecran, { video: `appli${e.numero}.mp4` });
+    }
+    const fiche = document.getElementById("fiche");
+    let apresFermeture = null;
+    function terminerFermeture() {
+      const action = apresFermeture;
+      apresFermeture = null;
+      if (action) setTimeout(action, 30);
+    }
+    // ✕, Échap, toucher le fond ou bouton retour du téléphone
+    document.getElementById("fiche-fermer").onclick = () => fiche.close();
+    fiche.addEventListener("click", e => {
+      if (e.target === fiche) fiche.close();
+    });
+    fiche.addEventListener("close", () => {
+      document.getElementById("fiche-ecran").replaceChildren(); // arrête la vidéo
+      document.body.style.overflow = "";
+      if (history.state && history.state.fiche) history.back();
+      else terminerFermeture();
+    });
+    window.addEventListener("popstate", () => {
+      if (fiche.open) fiche.close();
+      else terminerFermeture();
+    });
     async function chargerApplis() {
       try {
         const reponse = await fetch(WORKER_URL + "/applis");
@@ -749,12 +1039,19 @@ const MENTIONS = {
       const ligne = document.createElement("div");
       ligne.className = "admin-ligne";
       ligne.innerHTML = `
-        <div class="admin-date">Application ${numero}</div>
+        <div class="admin-date">Réalisation ${numero} · appli${numero}.jpg · appli${numero}.mp4</div>
         <label>Nom (vide = masquée)
           <input class="champ-nom" maxlength="40">
         </label>
         <label>Petite description
           <input class="champ-texte" maxlength="160">
+        </label>
+        <label>Catégorie
+          <select class="champ-cat">
+            <option value="app">Application (capture de téléphone)</option>
+            <option value="site">Site (capture d'écran large)</option>
+            <option value="logiciel">Logiciel (capture d'écran large)</option>
+          </select>
         </label>
         <label>Capture d'écran
           <input type="file" accept="image/*" data-fichier="appli${numero}.jpg">
@@ -767,6 +1064,7 @@ const MENTIONS = {
       `;
       ligne.querySelector(".champ-nom").value = appli.nom;
       ligne.querySelector(".champ-texte").value = appli.texte;
+      ligne.querySelector(".champ-cat").value = appli.cat || "app";
       return ligne;
     }
     document.getElementById("admin-applis").addEventListener("toggle", async e => {
@@ -787,15 +1085,21 @@ const MENTIONS = {
     document.getElementById("admin-ajouter").onclick = () => {
       const lignes = document.getElementById("admin-applis-lignes");
       const total = lignes.children.length;
-      if (total >= 12) return;
-      lignes.appendChild(ligneAppli({ nom: "", texte: "" }, total + 1));
+      if (total >= 40) {
+        document.getElementById("admin-applis-etat").textContent = "40 réalisations au maximum.";
+        return;
+      }
+      const ligne = ligneAppli({ nom: "", texte: "", cat: "app" }, total + 1);
+      lignes.appendChild(ligne);
+      ligne.querySelector(".champ-nom").focus();
     };
     document.getElementById("admin-applis-form").addEventListener("submit", async e => {
       e.preventDefault();
       const etatApplis = document.getElementById("admin-applis-etat");
       const liste = [...document.querySelectorAll(".admin-ligne")].map(ligne => ({
         nom: ligne.querySelector(".champ-nom").value.trim(),
-        texte: ligne.querySelector(".champ-texte").value.trim()
+        texte: ligne.querySelector(".champ-texte").value.trim(),
+        cat: ligne.querySelector(".champ-cat").value
       }));
       if (!liste.length) return;
 
