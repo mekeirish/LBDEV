@@ -211,6 +211,19 @@
     }
     .admin-date { color: var(--gris); font-size: .8rem; }
     .admin-texte { margin: 10px 0 14px; white-space: pre-wrap; }
+    .admin-applis summary {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+    }
+    .admin-ligne {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 20px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--trait);
+    }
 
     /* ---------- Tablette ---------- */
     @media (min-width: 620px) {
@@ -326,6 +339,15 @@
         </label>
         <button class="envoyer" type="submit">Entrer</button>
       </form>
+      <details class="admin-applis" id="admin-applis" hidden>
+        <summary class="admin-btn">Mes applications</summary>
+        <form id="admin-applis-form">
+          <div id="admin-applis-lignes"></div>
+          <button type="button" class="admin-btn" id="admin-ajouter">+ Ajouter une application</button>
+          <button class="envoyer" type="submit">Enregistrer</button>
+          <p class="etat" id="admin-applis-etat" role="status"></p>
+        </form>
+      </details>
       <p class="etat" id="admin-etat" role="status"></p>
       <div id="admin-liste"></div>
     </div>
@@ -382,26 +404,65 @@ const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
     /* ========== APPLICATIONS ========== */
 
     const listeApplis = document.getElementById("applis");
+    // Remplacé par la liste enregistrée dans le worker
+    let applisActuelles = APPLIS.map(({ nom, texte }) => ({ nom, texte }));
+    // La position donne les fichiers : 1re = appli1.jpg et appli1.mp4
+    function afficherApplis(liste) {
+      listeApplis.replaceChildren();
 
-    APPLIS.forEach(a => {
-      const carte = document.createElement("article");
-      carte.className = "appli";
-      carte.innerHTML = `
-        <div class="ecran">
-          <span class="vide">Capture à venir</span>
-          <img src="${a.image}" alt="Écran de ${a.nom}" loading="lazy">
-        </div>
-        <h3>${a.nom}</h3>
-        <p>${a.texte}</p>
-        ${a.lien ? `<a class="lien" href="${a.lien}" target="_blank" rel="noopener">Essayer →</a>` : ""}
-      `;
-      listeApplis.appendChild(carte);
+      liste.forEach((a, i) => {
+        if (!a.nom) return; // nom vide = application masquée
 
-      const ecran = carte.querySelector(".ecran");
-      carte.querySelector("img").onerror = e => e.target.remove();
+        const numero = i + 1;
+        const lien = APPLIS[i] ? APPLIS[i].lien : "";
+        const carte = document.createElement("article");
+        carte.className = "appli";
+        carte.innerHTML = `
+          <div class="ecran">
+            <span class="vide">Capture à venir</span>
+            <img src="appli${numero}.jpg" alt="" loading="lazy">
+          </div>
+          <h3></h3>
+          <p></p>
+        `;
+        carte.querySelector("h3").textContent = a.nom;
+        carte.querySelector("p").textContent = a.texte;
 
-      if (a.video) ajouterVideo(ecran, a);
-    });
+        const image = carte.querySelector("img");
+        image.alt = "Écran de " + a.nom;
+        image.onerror = () => image.remove();
+
+        if (lien) {
+          const essayer = document.createElement("a");
+          essayer.className = "lien";
+          essayer.href = lien;
+          essayer.target = "_blank";
+          essayer.rel = "noopener";
+          essayer.textContent = "Essayer →";
+          carte.appendChild(essayer);
+        }
+
+        listeApplis.appendChild(carte);
+        ajouterVideo(carte.querySelector(".ecran"), { video: `appli${numero}.mp4` });
+      });
+    }
+    async function chargerApplis() {
+      try {
+        const reponse = await fetch(WORKER_URL + "/applis");
+        if (!reponse.ok) return false;
+        const resultat = await reponse.json();
+        if (resultat.applis) {
+          applisActuelles = resultat.applis;
+          afficherApplis(applisActuelles);
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    afficherApplis(applisActuelles);
+    chargerApplis();
+
 
     // Le bouton n'apparaît que si la vidéo existe dans le dépôt
     async function ajouterVideo(ecran, appli) {
@@ -484,6 +545,9 @@ const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
       document.getElementById("admin-connexion").hidden = connecte;
       document.getElementById("admin-actualiser").hidden = !connecte;
       document.getElementById("admin-quitter").hidden = !connecte;
+      const blocApplis = document.getElementById("admin-applis");
+      blocApplis.hidden = !connecte;
+      if (!connecte) blocApplis.open = false;
     }
     function deconnecter(texte) {
       memoriserToken("");
@@ -491,10 +555,14 @@ const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
       document.getElementById("admin-etat").textContent = texte;
       afficherConnexion(false);
     }
-    async function appelAdmin(chemin, methode = "GET") {
+    async function appelAdmin(chemin, methode = "GET", corps) {
+      const entetes = { Authorization: "Bearer " + adminToken };
+      if (corps) entetes["Content-Type"] = "application/json";
+
       const reponse = await fetch(WORKER_URL + chemin, {
         method: methode,
-        headers: { Authorization: "Bearer " + adminToken }
+        headers: entetes,
+        body: corps ? JSON.stringify(corps) : undefined
       });
       const resultat = await reponse.json().catch(() => ({}));
       if (reponse.status === 401) deconnecter("Mot de passe incorrect.");
@@ -595,6 +663,62 @@ const WORKER_URL = "https://lbdev-worker.mmm1747lb.workers.dev";
       photo.addEventListener("pointercancel", annuler);
       photo.addEventListener("pointerleave", annuler);
     })();
+    function ligneAppli(appli, numero) {
+      const ligne = document.createElement("div");
+      ligne.className = "admin-ligne";
+      ligne.innerHTML = `
+        <div class="admin-date">appli${numero}.jpg · appli${numero}.mp4</div>
+        <label>Nom (vide = masquée)
+          <input class="champ-nom" maxlength="40">
+        </label>
+        <label>Petite description
+          <input class="champ-texte" maxlength="160">
+        </label>
+      `;
+      ligne.querySelector(".champ-nom").value = appli.nom;
+      ligne.querySelector(".champ-texte").value = appli.texte;
+      return ligne;
+    }
+    document.getElementById("admin-applis").addEventListener("toggle", async e => {
+      if (!e.target.open) return;
+      const lignes = document.getElementById("admin-applis-lignes");
+      const etatApplis = document.getElementById("admin-applis-etat");
+      lignes.replaceChildren();
+      etatApplis.textContent = "Chargement…";
+
+      // Sans la liste du serveur, on n'affiche rien pour ne pas l'écraser
+      if (!(await chargerApplis())) {
+        etatApplis.textContent = "Connexion impossible. Fermez puis rouvrez.";
+        return;
+      }
+      lignes.replaceChildren(...applisActuelles.map((a, i) => ligneAppli(a, i + 1)));
+      etatApplis.textContent = "";
+    });
+    document.getElementById("admin-ajouter").onclick = () => {
+      const lignes = document.getElementById("admin-applis-lignes");
+      const total = lignes.children.length;
+      if (total >= 12) return;
+      lignes.appendChild(ligneAppli({ nom: "", texte: "" }, total + 1));
+    };
+    document.getElementById("admin-applis-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const etatApplis = document.getElementById("admin-applis-etat");
+      const liste = [...document.querySelectorAll(".admin-ligne")].map(ligne => ({
+        nom: ligne.querySelector(".champ-nom").value.trim(),
+        texte: ligne.querySelector(".champ-texte").value.trim()
+      }));
+      if (!liste.length) return;
+
+      etatApplis.textContent = "Enregistrement…";
+      try {
+        const resultat = await appelAdmin("/applis", "PUT", { applis: liste });
+        applisActuelles = resultat.applis;
+        afficherApplis(applisActuelles);
+        etatApplis.textContent = "Enregistré. Le site est à jour.";
+      } catch (erreur) {
+        etatApplis.textContent = erreur.message;
+      }
+    });
   </script>
 
 <!-- mastercode:modules:start -->
