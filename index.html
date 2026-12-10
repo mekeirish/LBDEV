@@ -460,6 +460,54 @@
       text-overflow: ellipsis;
     }
     .stats-entete { color: var(--gris); font-size: .75rem; }
+    .admin-reglage {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 14px;
+      padding: 14px 16px;
+      border: 1px solid var(--trait);
+      border-radius: 18px;
+      background: var(--panneau);
+      font-weight: 600;
+    }
+    .admin-reglage[hidden] { display: none; }
+    .admin-reglage input {
+      appearance: none;
+      -webkit-appearance: none;
+      flex: none;
+      position: relative;
+      width: 48px;
+      height: 28px;
+      margin: 0;
+      padding: 0;
+      border: 1px solid var(--trait);
+      border-radius: 999px;
+      background: var(--fond);
+      cursor: pointer;
+      transition: background .2s, border-color .2s;
+    }
+    .admin-reglage input::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--gris);
+      transition: transform .2s, background .2s;
+    }
+    .admin-reglage input:checked {
+      border-color: var(--vert-bord);
+      background: var(--vert-fond);
+    }
+    .admin-reglage input:checked::after {
+      background: var(--accent);
+      transform: translateX(20px);
+    }
+    .admin-reglage input:disabled { opacity: .5; }
     @media (max-width: 959px) {
       .page { padding-top: 20px; }
       .marque { display: none; }
@@ -737,6 +785,10 @@
         </label>
         <button class="envoyer" type="submit">Entrer</button>
       </form>
+      <label class="admin-reglage" id="admin-reglages" hidden>
+        <span>Afficher mon compte GitHub</span>
+        <input type="checkbox" id="admin-github" role="switch">
+      </label>
       <details class="admin-applis" id="admin-stats" hidden>
         <summary class="admin-btn">Statistiques</summary>
         <div id="admin-stats-contenu"></div>
@@ -808,6 +860,11 @@ const MENTIONS = {
     COMPTES.filter(c => c.lien).forEach(c => {
       const li = document.createElement("li");
       li.innerHTML = `<a href="${c.lien}" target="_blank" rel="noopener">${c.nom}</a>`;
+      // GitHub reste masqué tant que le réglage du Worker ne l'affiche pas
+      if (c.nom === "GitHub") {
+        li.id = "compte-github";
+        li.hidden = true;
+      }
       listeComptes.appendChild(li);
     });
     // Bouton principal à côté des comptes : descend jusqu'au formulaire
@@ -1100,6 +1157,38 @@ const MENTIONS = {
     }
     afficherApplis(applisActuelles);
     chargerApplis().then(ouvrirDepuisLien);
+    // Compte GitHub : affiché seulement si le réglage privé l'autorise
+    async function chargerReglages() {
+      try {
+        const reponse = await fetch(WORKER_URL + "/reglages");
+        if (!reponse.ok) return;
+        const resultat = await reponse.json();
+        appliquerGithub(!!resultat.github);
+      } catch {
+        // en cas d'échec, GitHub reste masqué
+      }
+    }
+    function appliquerGithub(visible) {
+      const compte = document.getElementById("compte-github");
+      if (compte) compte.hidden = !visible;
+      document.getElementById("admin-github").checked = visible;
+    }
+    chargerReglages();
+    document.getElementById("admin-github").addEventListener("change", async e => {
+      const interrupteur = e.target;
+      const voulu = interrupteur.checked;
+      const etatAdmin = document.getElementById("admin-etat");
+      interrupteur.disabled = true;
+      try {
+        await appelAdmin("/reglages", "PUT", { github: voulu });
+        appliquerGithub(voulu);
+        etatAdmin.textContent = voulu ? "GitHub est affiché." : "GitHub est masqué.";
+      } catch (erreur) {
+        interrupteur.checked = !voulu;
+        etatAdmin.textContent = erreur.message;
+      }
+      interrupteur.disabled = false;
+    });
 
 
 
@@ -1207,7 +1296,7 @@ const MENTIONS = {
       document.getElementById("admin-connexion").hidden = connecte;
       document.getElementById("admin-actualiser").hidden = !connecte;
       document.getElementById("admin-quitter").hidden = !connecte;
-      ["admin-stats", "admin-applis"].forEach(id => {
+      ["admin-reglages", "admin-stats", "admin-applis"].forEach(id => {
         const bloc = document.getElementById(id);
         bloc.hidden = !connecte;
         if (!connecte) bloc.open = false;
