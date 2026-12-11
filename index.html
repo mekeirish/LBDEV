@@ -508,6 +508,110 @@
       transform: translateX(20px);
     }
     .admin-reglage input:disabled { opacity: .5; }
+    .admin-recherche { margin-top: 18px; }
+    .admin-filtres {
+      display: flex;
+      gap: 6px;
+      margin: 12px 0 14px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .admin-filtres::-webkit-scrollbar { display: none; }
+    .admin-filtre {
+      flex: none;
+      min-height: 38px;
+      padding: 0 14px;
+      border: 1px solid var(--trait);
+      border-radius: 999px;
+      background: var(--panneau);
+      color: var(--gris);
+      font: 600 .85rem system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .admin-filtre[aria-pressed="true"] {
+      border-color: var(--vert-bord);
+      background: var(--vert-fond);
+      color: var(--accent);
+    }
+    .admin-rangee {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      margin-bottom: 8px;
+      padding: 10px 14px 10px 10px;
+      border: 1px solid var(--trait);
+      border-radius: 18px;
+      background: var(--panneau);
+      color: var(--encre);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .admin-rangee:active { background: var(--fond); }
+    .admin-rangee-masquee { opacity: .55; }
+    .admin-vignette {
+      position: relative;
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 56px;
+      overflow: hidden;
+      border: 1px solid var(--trait);
+      border-radius: 10px;
+      background: var(--fond);
+      color: var(--gris);
+      font-size: .8rem;
+      font-weight: 700;
+    }
+    .admin-vignette img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      object-fit: cover;
+      object-position: top;
+    }
+    .admin-vignette-grande { width: 60px; height: 76px; }
+    .admin-rangee-texte {
+      display: grid;
+      flex: 1;
+      min-width: 0;
+      gap: 2px;
+    }
+    .admin-rangee-texte strong,
+    .admin-rangee-texte small {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .admin-rangee-texte small { color: var(--gris); font-size: .8rem; }
+    .admin-rangee-cat {
+      flex: none;
+      padding: 3px 9px;
+      border: 1px solid var(--trait);
+      border-radius: 999px;
+      color: var(--gris);
+      font-size: .72rem;
+      font-weight: 600;
+    }
+    .admin-ajouter { width: 100%; margin-top: 6px; }
+    .admin-vide { padding: 20px 0; color: var(--gris); text-align: center; }
+    #admin-vue-edition:not([hidden]) { display: grid; gap: 16px; }
+    #admin-applis-form { grid-template-columns: minmax(0, 1fr); }
+    #admin-applis-form label { min-width: 0; }
+    #admin-applis-form input[type=file] { max-width: 100%; }
+    .admin-edition-tete {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .admin-edition-tete > div { display: grid; gap: 4px; min-width: 0; }
+    .admin-edition-tete strong { font-size: 1.2rem; }
     @media (max-width: 959px) {
       .page { padding-top: 20px; }
       .marque { display: none; }
@@ -796,13 +900,48 @@
       <details class="admin-applis" id="admin-applis" hidden>
         <summary class="admin-btn">Mes réalisations</summary>
         <form id="admin-applis-form">
-          <label>Ma photo
-            <input type="file" accept="image/*" data-fichier="photo.jpg">
-            <small class="admin-date"></small>
-          </label>
-          <div id="admin-applis-lignes"></div>
-          <button type="button" class="admin-btn" id="admin-ajouter">+ Ajouter une réalisation</button>
-          <button class="envoyer" type="submit">Enregistrer les textes</button>
+          <div id="admin-vue-liste">
+            <label>Ma photo
+              <input type="file" accept="image/*" data-fichier="photo.jpg">
+              <small class="admin-date"></small>
+            </label>
+            <input type="search" class="admin-recherche" id="admin-recherche" placeholder="Rechercher une réalisation" autocomplete="off" aria-label="Rechercher une réalisation">
+            <div class="admin-filtres" id="admin-filtres" role="group" aria-label="Catégorie"></div>
+            <div id="admin-applis-lignes"></div>
+            <button type="button" class="admin-btn admin-ajouter" id="admin-ajouter">+ Ajouter une réalisation</button>
+          </div>
+          <div id="admin-vue-edition" hidden>
+            <button type="button" class="admin-btn" id="admin-retour">← Retour à la liste</button>
+            <div class="admin-edition-tete">
+              <span class="admin-vignette admin-vignette-grande"><img id="admin-edition-image" alt=""></span>
+              <div>
+                <strong id="admin-edition-titre"></strong>
+                <span class="admin-date" id="admin-edition-fichiers"></span>
+              </div>
+            </div>
+            <label>Nom (vide = masquée sur le site)
+              <input id="admin-champ-nom" maxlength="40">
+            </label>
+            <label>Petite description
+              <input id="admin-champ-texte" maxlength="160">
+            </label>
+            <label>Catégorie
+              <select id="admin-champ-cat">
+                <option value="app">Application (capture de téléphone)</option>
+                <option value="site">Site (capture d'écran large)</option>
+                <option value="logiciel">Logiciel (capture d'écran large)</option>
+              </select>
+            </label>
+            <label>Capture d'écran
+              <input type="file" accept="image/*" id="admin-champ-image" data-fichier="appli1.jpg">
+              <small class="admin-date"></small>
+            </label>
+            <label>Vidéo MP4 (5 Mo maximum)
+              <input type="file" accept="video/mp4" id="admin-champ-video" data-fichier="appli1.mp4">
+              <small class="admin-date"></small>
+            </label>
+            <button class="envoyer" type="submit">Enregistrer</button>
+          </div>
           <p class="etat" id="admin-applis-etat" role="status"></p>
         </form>
       </details>
@@ -1416,53 +1555,131 @@ const MENTIONS = {
       photo.addEventListener("pointercancel", annuler);
       photo.addEventListener("pointerleave", annuler);
     })();
-    function ligneAppli(appli, numero) {
-      const ligne = document.createElement("div");
-      ligne.className = "admin-ligne";
-      ligne.innerHTML = `
-        <div class="admin-date">Réalisation ${numero} · appli${numero}.jpg · appli${numero}.mp4</div>
-        <label>Nom (vide = masquée)
-          <input class="champ-nom" maxlength="40">
-        </label>
-        <label>Petite description
-          <input class="champ-texte" maxlength="160">
-        </label>
-        <label>Catégorie
-          <select class="champ-cat">
-            <option value="app">Application (capture de téléphone)</option>
-            <option value="site">Site (capture d'écran large)</option>
-            <option value="logiciel">Logiciel (capture d'écran large)</option>
-          </select>
-        </label>
-        <label>Capture d'écran
-          <input type="file" accept="image/*" data-fichier="appli${numero}.jpg">
-          <small class="admin-date"></small>
-        </label>
-        <label>Vidéo MP4 (5 Mo maximum)
-          <input type="file" accept="video/mp4" data-fichier="appli${numero}.mp4">
-          <small class="admin-date"></small>
-        </label>
-      `;
-      ligne.querySelector(".champ-nom").value = appli.nom;
-      ligne.querySelector(".champ-texte").value = appli.texte;
-      ligne.querySelector(".champ-cat").value = appli.cat || "app";
-      return ligne;
+    let filtreAdmin = "tous";
+    let numeroEdite = 0;
+    const CAT_COURTE = { app: "App", site: "Site", logiciel: "Logiciel" };
+    // Comparaison sans accents ni majuscules
+    function simplifier(texte) {
+      return (texte || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    }
+    // Liste compacte : une ligne par réalisation, filtrable
+    function afficherListeAdmin() {
+      const lignes = document.getElementById("admin-applis-lignes");
+      const filtres = document.getElementById("admin-filtres");
+      const requete = simplifier(document.getElementById("admin-recherche").value.trim());
+
+      const choix = [{ cle: "tous", titre: "Toutes" }, ...CATEGORIES];
+      filtres.replaceChildren(...choix.map(c => {
+        const total = applisActuelles.filter(a => c.cle === "tous" || (a.cat || "app") === c.cle).length;
+        const bouton = document.createElement("button");
+        bouton.type = "button";
+        bouton.className = "admin-filtre";
+        bouton.dataset.cle = c.cle;
+        bouton.setAttribute("aria-pressed", String(filtreAdmin === c.cle));
+        bouton.textContent = `${c.titre} ${total}`;
+        return bouton;
+      }));
+
+      const rangees = [];
+      applisActuelles.forEach((a, i) => {
+        const cat = a.cat || "app";
+        if (filtreAdmin !== "tous" && cat !== filtreAdmin) return;
+        if (requete && !simplifier(a.nom + " " + a.texte).includes(requete)) return;
+
+        const numero = i + 1;
+        const rangee = document.createElement("button");
+        rangee.type = "button";
+        rangee.className = "admin-rangee" + (a.nom ? "" : " admin-rangee-masquee");
+        rangee.dataset.numero = numero;
+        rangee.innerHTML = `
+          <span class="admin-vignette"><span></span><img alt="" loading="lazy" decoding="async"></span>
+          <span class="admin-rangee-texte"><strong></strong><small></small></span>
+          <span class="admin-rangee-cat"></span>
+        `;
+        rangee.querySelector(".admin-vignette span").textContent = numero;
+        const vignette = rangee.querySelector("img");
+        vignette.onerror = () => vignette.remove();
+        vignette.src = `appli${numero}.jpg`;
+        rangee.querySelector("strong").textContent = a.nom || "Sans nom";
+        rangee.querySelector("small").textContent = a.nom ? (a.texte || "Pas de description") : "Masquée sur le site";
+        rangee.querySelector(".admin-rangee-cat").textContent = CAT_COURTE[cat] || "App";
+        rangees.push(rangee);
+      });
+
+      if (rangees.length) {
+        lignes.replaceChildren(...rangees);
+      } else {
+        const vide = document.createElement("p");
+        vide.className = "admin-vide";
+        vide.textContent = applisActuelles.length ? "Aucune réalisation trouvée." : "Aucune réalisation pour l'instant.";
+        lignes.replaceChildren(vide);
+      }
+    }
+    // Édition d'une seule réalisation à la fois
+    function ouvrirEditeur(numero) {
+      numeroEdite = numero;
+      const a = applisActuelles[numero - 1] || { nom: "", texte: "", cat: "app" };
+
+      document.getElementById("admin-edition-titre").textContent = a.nom || "Nouvelle réalisation";
+      document.getElementById("admin-edition-fichiers").textContent = `Réalisation ${numero} · appli${numero}.jpg · appli${numero}.mp4`;
+      document.getElementById("admin-champ-nom").value = a.nom;
+      document.getElementById("admin-champ-texte").value = a.texte;
+      document.getElementById("admin-champ-cat").value = a.cat || "app";
+
+      const image = document.getElementById("admin-champ-image");
+      const video = document.getElementById("admin-champ-video");
+      image.dataset.fichier = `appli${numero}.jpg`;
+      video.dataset.fichier = `appli${numero}.mp4`;
+      image.value = video.value = "";
+      image.parentElement.querySelector("small").textContent = "";
+      video.parentElement.querySelector("small").textContent = "";
+
+      const apercu = document.getElementById("admin-edition-image");
+      apercu.hidden = false;
+      apercu.onerror = () => { apercu.hidden = true; };
+      apercu.src = `appli${numero}.jpg`;
+
+      document.getElementById("admin-applis-etat").textContent = "";
+      document.getElementById("admin-vue-liste").hidden = true;
+      document.getElementById("admin-vue-edition").hidden = false;
+      document.getElementById("admin-applis").scrollIntoView({ block: "start" });
+      if (!a.nom) document.getElementById("admin-champ-nom").focus();
+    }
+    function fermerEditeur() {
+      numeroEdite = 0;
+      document.getElementById("admin-vue-edition").hidden = true;
+      document.getElementById("admin-vue-liste").hidden = false;
+      afficherListeAdmin();
     }
     document.getElementById("admin-applis").addEventListener("toggle", async e => {
       if (!e.target.open) return;
-      const lignes = document.getElementById("admin-applis-lignes");
       const etatApplis = document.getElementById("admin-applis-etat");
-      lignes.replaceChildren();
+      numeroEdite = 0;
+      document.getElementById("admin-vue-edition").hidden = true;
+      document.getElementById("admin-vue-liste").hidden = false;
       etatApplis.textContent = "Chargement…";
 
       // Sans la liste du serveur, on n'affiche rien pour ne pas l'écraser
       if (!(await chargerApplis())) {
+        document.getElementById("admin-applis-lignes").replaceChildren();
         etatApplis.textContent = "Connexion impossible. Fermez puis rouvrez.";
         return;
       }
-      lignes.replaceChildren(...applisActuelles.map((a, i) => ligneAppli(a, i + 1)));
+      afficherListeAdmin();
       etatApplis.textContent = "";
     });
+    document.getElementById("admin-recherche").addEventListener("input", afficherListeAdmin);
+    document.getElementById("admin-filtres").addEventListener("click", e => {
+      const bouton = e.target.closest(".admin-filtre");
+      if (!bouton) return;
+      filtreAdmin = bouton.dataset.cle;
+      afficherListeAdmin();
+    });
+    document.getElementById("admin-applis-lignes").addEventListener("click", e => {
+      const rangee = e.target.closest(".admin-rangee");
+      if (rangee) ouvrirEditeur(Number(rangee.dataset.numero));
+    });
+    document.getElementById("admin-retour").addEventListener("click", fermerEditeur);
     function afficherStats(d) {
       const zone = document.getElementById("admin-stats-contenu");
       const nomDe = cle => {
@@ -1540,32 +1757,37 @@ const MENTIONS = {
       }
     });
     document.getElementById("admin-ajouter").onclick = () => {
-      const lignes = document.getElementById("admin-applis-lignes");
-      const total = lignes.children.length;
-      if (total >= 40) {
+      if (applisActuelles.length >= 40) {
         document.getElementById("admin-applis-etat").textContent = "40 réalisations au maximum.";
         return;
       }
-      const ligne = ligneAppli({ nom: "", texte: "", cat: "app" }, total + 1);
-      lignes.appendChild(ligne);
-      ligne.querySelector(".champ-nom").focus();
+      ouvrirEditeur(applisActuelles.length + 1);
     };
     document.getElementById("admin-applis-form").addEventListener("submit", async e => {
       e.preventDefault();
+      if (!numeroEdite) return; // Entrée dans la recherche : rien à enregistrer
       const etatApplis = document.getElementById("admin-applis-etat");
-      const liste = [...document.querySelectorAll(".admin-ligne")].map(ligne => ({
-        nom: ligne.querySelector(".champ-nom").value.trim(),
-        texte: ligne.querySelector(".champ-texte").value.trim(),
-        cat: ligne.querySelector(".champ-cat").value
-      }));
-      if (!liste.length) return;
+
+      const nom = document.getElementById("admin-champ-nom").value.trim();
+      if (!nom && numeroEdite > applisActuelles.length) {
+        etatApplis.textContent = "Donnez un nom à la nouvelle réalisation.";
+        return;
+      }
+
+      const liste = applisActuelles.map(a => ({ nom: a.nom, texte: a.texte, cat: a.cat || "app" }));
+      liste[numeroEdite - 1] = {
+        nom,
+        texte: document.getElementById("admin-champ-texte").value.trim(),
+        cat: document.getElementById("admin-champ-cat").value
+      };
 
       etatApplis.textContent = "Enregistrement…";
       try {
         const resultat = await appelAdmin("/applis", "PUT", { applis: liste });
         applisActuelles = resultat.applis;
         afficherApplis(applisActuelles);
-        etatApplis.textContent = "Enregistré. Le site est à jour.";
+        fermerEditeur();
+        etatApplis.textContent = nom ? "Enregistré. Le site est à jour." : "Enregistré. Cette réalisation est masquée.";
       } catch (erreur) {
         etatApplis.textContent = erreur.message;
       }
