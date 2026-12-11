@@ -2153,15 +2153,342 @@ const MENTIONS = {
       }
       return btoa(binaire);
     }
-    async function preparerVideo(fichier) {
-      if (fichier.type !== "video/mp4") throw new Error("Il faut une vidéo MP4.");
-      if (fichier.size > 5 * 1024 * 1024) throw new Error("Vidéo trop lourde (5 Mo maximum).");
+    // Limite du Worker : 5 Mo après conversion. On vise un peu en dessous.
+    const VIDEO_LIMITE = 5200000;
+    const VIDEO_CIBLE = 4300000;
+    // MP4 déjà en H.264 : on peut le garder tel quel
+    function estH264(octets) {
+      const boites = lireBoites(octets);
+      const moov = boites && boites.find(b => b.type === "moov");
+      if (!moov) return false;
+      const texte = new TextDecoder("latin1").decode(octets.subarray(moov.debut, moov.debut + moov.taille));
+      return (texte.includes("avc1") || texte.includes("avc3")) && !texte.includes("hvc1") && !texte.includes("hev1");
+    }
+    function attendre(ms) {
+      return new Promise(resolu => setTimeout(resolu, ms));
+    }
+    // Se place à un instant précis de la vidéo et attend que l'image soit prête
+    function aller(video, instant) {
+      return new Promise((resolu, rejete) => {
+        const delai = setTimeout(() => rejete(new Error("La vidéo ne répond plus.")), 10000);
+        video.onseeked = () => {
+          clearTimeout(delai);
+          video.onseeked = null;
+          resolu();
+        };
+        video.currentTime = instant;
+      });
+    }
+    function chargerVideo(video, adresse) {
+      return new Promise((resolu, rejete) => {
+        const delai = setTimeout(() => rejete(new Error("La vidéo met trop de temps à s'ouvrir.")), 20000);
+        video.onloadeddata = () => {
+          clearTimeout(delai);
+          resolu();
+        };
+        video.onerror = () => {
+          clearTimeout(delai);
+          rejete(new Error("Ce navigateur ne sait pas lire cette vidéo. Essayez avec Chrome, ou avec une vidéo H.264."));
+        };
+        video.src = adresse;
+      });
+    }
+    // Taille, images par seconde et débit : le plus beau possible sous 5 Mo
+    function parametresVideo(largeurSource, hauteurSource, duree, reduction = 1) {
+      const fps = duree <= 25 ? 30 : duree <= 60 ? 24 : 20;
+      const debit = Math.max(250000, Math.min(VIDEO_CIBLE * 8 / duree, 4000000)) * reduction;
+      const pair = x => Math.max(2, Math.round(x / 2) * 2);
 
-      const octets = new Uint8Array(await fichier.arrayBuffer());
-      if (estHevc(octets)) {
-        throw new Error("Vidéo HEVC, illisible sur beaucoup de navigateurs. Enregistrez-la en H.264 (« Le plus compatible »).");
+      const plusLong = Math.max(largeurSource, hauteurSource);
+      const depart = Math.min(plusLong, 1280);
+      const candidats = [depart, ...[1080, 960, 810, 720, 640, 540, 480].filter(c => c < depart)];
+
+      // On garde la plus grande taille qui laisse assez de débit par pixel
+      let cote = candidats[candidats.length - 1];
+      for (const c of candidats) {
+        const echelle = c / plusLong;
+        if (debit / (largeurSource * echelle * hauteurSource * echelle * fps) >= 0.085) {
+          cote = c;
+          break;
+        }
       }
-      return enBase64(optimiserMp4(octets));
+      const echelle = cote / plusLong;
+      return { largeur: pair(largeurSource * echelle), hauteur: pair(hauteurSource * echelle), fps, debit: Math.round(debit) };
+    }
+    // Assemble les images encodées dans un MP4 (index au début : lecture immédiate)
+    function ecrireMp4({ echantillons, avcC, largeur, hauteur, fps }) {
+      const octetsDe = (...nombres) => Uint8Array.from(nombres);
+      const u16 = n => octetsDe((n >>> 8) & 255, n & 255);
+      const u32 = n => octetsDe((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
+      const texte = t => octetsDe(...[...t].map(c => c.charCodeAt(0)));
+      const zeros = n => new Uint8Array(n);
+      const joindre = morceaux => {
+        const total = morceaux.reduce((s, m) => s + m.length, 0);
+        const sortie = new Uint8Array(total);
+        let pos = 0;
+        morceaux.forEach(m => { sortie.set(m, pos); pos += m.length; });
+        return sortie;
+      };
+      const boite = (type, ...contenu) => {
+        const corps = joindre(contenu);
+        return joindre([u32(8 + corps.length), texte(type), corps]);
+      };
+      const entetePlein = (version = 0, drapeaux = 0) => octetsDe(version, (drapeaux >> 16) & 255, (drapeaux >> 8) & 255, drapeaux & 255);
+
+      const nombre = echantillons.length;
+      const echelleTemps = fps * 1000; // une image dure exactement 1000 unités
+      const dureeMs = Math.round(nombre * 1000 / fps);
+      const matrice = joindre([u32(0x10000), u32(0), u32(0), u32(0), u32(0x10000), u32(0), u32(0), u32(0), u32(0x40000000)]);
+
+      const synchro = [];
+      echantillons.forEach((e, i) => { if (e.cle) synchro.push(i + 1); });
+      const tailleTotale = echantillons.reduce((s, e) => s + e.donnees.length, 0);
+
+      const construireMoov = decalage => boite("moov",
+        boite("mvhd", entetePlein(), u32(0), u32(0), u32(1000), u32(dureeMs), u32(0x10000), u16(0x100), zeros(10), matrice, zeros(24), u32(2)),
+        boite("trak",
+          boite("tkhd", entetePlein(0, 3), u32(0), u32(0), u32(1), u32(0), u32(dureeMs), zeros(8), u16(0), u16(0), u16(0), u16(0), matrice, u32(largeur << 16), u32(hauteur << 16)),
+          boite("mdia",
+            boite("mdhd", entetePlein(), u32(0), u32(0), u32(echelleTemps), u32(nombre * 1000), u16(0x55c4), u16(0)),
+            boite("hdlr", entetePlein(), u32(0), texte("vide"), zeros(12), texte("VideoHandler"), zeros(1)),
+            boite("minf",
+              boite("vmhd", entetePlein(0, 1), zeros(8)),
+              boite("dinf", boite("dref", entetePlein(), u32(1), boite("url ", entetePlein(0, 1)))),
+              boite("stbl",
+                boite("stsd", entetePlein(), u32(1),
+                  boite("avc1", zeros(6), u16(1), zeros(16), u16(largeur), u16(hauteur), u32(0x480000), u32(0x480000), zeros(4), u16(1), zeros(32), u16(0x18), u16(0xffff),
+                    boite("avcC", avcC))),
+                boite("stts", entetePlein(), u32(1), u32(nombre), u32(1000)),
+                synchro.length < nombre ? boite("stss", entetePlein(), u32(synchro.length), ...synchro.map(u32)) : new Uint8Array(0),
+                boite("stsc", entetePlein(), u32(1), u32(1), u32(nombre), u32(1)),
+                boite("stsz", entetePlein(), u32(0), u32(nombre), ...echantillons.map(e => u32(e.donnees.length))),
+                boite("stco", entetePlein(), u32(1), u32(decalage)))))));
+
+      const ftyp = boite("ftyp", texte("isom"), u32(0x200), texte("isom"), texte("iso2"), texte("avc1"), texte("mp41"));
+      const tailleMoov = construireMoov(0).length;
+      const moov = construireMoov(ftyp.length + tailleMoov + 8);
+      return joindre([ftyp, moov, u32(8 + tailleTotale), texte("mdat"), ...echantillons.map(e => e.donnees)]);
+    }
+    // Lit la vidéo image par image, la redimensionne et l'encode en H.264
+    async function encoderImages(video, p, suivi) {
+      const { largeur, hauteur, fps, config } = p;
+      const duree = video.duration;
+      const total = Math.max(1, Math.floor(duree * fps));
+
+      const toile = document.createElement("canvas");
+      toile.width = largeur;
+      toile.height = hauteur;
+      const contexte = toile.getContext("2d", { alpha: false });
+      contexte.imageSmoothingQuality = "high";
+
+      const echantillons = [];
+      let avcC = null;
+      let erreur = null;
+      const encodeur = new VideoEncoder({
+        output: (morceau, meta) => {
+          const description = meta && meta.decoderConfig && meta.decoderConfig.description;
+          if (description && !avcC) {
+            avcC = ArrayBuffer.isView(description)
+              ? new Uint8Array(description.buffer.slice(description.byteOffset, description.byteOffset + description.byteLength))
+              : new Uint8Array(description.slice(0));
+          }
+          const donnees = new Uint8Array(morceau.byteLength);
+          morceau.copyTo(donnees);
+          echantillons.push({ donnees, cle: morceau.type === "key", instant: morceau.timestamp });
+        },
+        error: e => { erreur = e; }
+      });
+
+      try {
+        encodeur.configure(config);
+        const debut = performance.now();
+        let dernierAffichage = 0;
+
+        const envoyer = (index) => {
+          const image = new VideoFrame(toile, { timestamp: Math.round(index * 1e6 / fps), duration: Math.round(1e6 / fps) });
+          encodeur.encode(image, { keyFrame: index % (fps * 2) === 0 });
+          image.close();
+        };
+        const afficher = (index) => {
+          const maintenant = performance.now();
+          if (maintenant - dernierAffichage < 300) return;
+          dernierAffichage = maintenant;
+          const ecoule = (maintenant - debut) / 1000;
+          const restant = ecoule > 4 ? ` · ${Math.ceil(ecoule / (index + 1) * (total - index - 1))} s restantes` : "";
+          suivi(`Conversion ${Math.min(100, Math.round((index + 1) / total * 100))} %${restant}`);
+        };
+
+        if (typeof video.requestVideoFrameCallback === "function") {
+          // Lecture continue (rapide) : chaque image décodée est copiée puis encodée
+          let suivante = 0;
+          video.currentTime = 0;
+          await new Promise((resolu, rejete) => {
+            const garde = setInterval(() => {
+              if (erreur) { clearInterval(garde); video.pause(); rejete(erreur); }
+            }, 200);
+            const fini = () => { clearInterval(garde); video.pause(); resolu(); };
+            const image = async (maintenant, infos) => {
+              try {
+                if (erreur) throw erreur;
+                // Image numéro 'cible' à la cadence choisie ; les trous sont comblés par l'image précédente
+                const cible = Math.min(total - 1, Math.floor(infos.mediaTime * fps + 0.0001));
+                if (cible >= suivante) {
+                  contexte.drawImage(video, 0, 0, largeur, hauteur);
+                  while (suivante <= cible) envoyer(suivante++);
+                  afficher(cible);
+                }
+                if (suivante >= total || video.ended) return fini();
+                if (encodeur.encodeQueueSize > 8) {
+                  video.pause();
+                  while (encodeur.encodeQueueSize > 2) await attendre(10);
+                  await video.play();
+                }
+                video.requestVideoFrameCallback(image);
+              } catch (e) {
+                clearInterval(garde);
+                video.pause();
+                rejete(e);
+              }
+            };
+            video.onended = () => {
+              // Dernière image : on complète jusqu'à la fin
+              if (suivante < total) {
+                contexte.drawImage(video, 0, 0, largeur, hauteur);
+                while (suivante < total) envoyer(suivante++);
+              }
+              fini();
+            };
+            video.requestVideoFrameCallback(image);
+            video.play().catch(rejete);
+          });
+        } else {
+          // Secours : image par image par sauts (plus lent)
+          for (let i = 0; i < total; i++) {
+            if (erreur) throw erreur;
+            await aller(video, Math.min(duree - 0.001, (i + 0.5) / fps));
+            contexte.drawImage(video, 0, 0, largeur, hauteur);
+            envoyer(i);
+            while (encodeur.encodeQueueSize > 6) await attendre(10);
+            afficher(i);
+          }
+        }
+        await encodeur.flush();
+        if (erreur) throw erreur;
+      } finally {
+        if (encodeur.state !== "closed") encodeur.close();
+      }
+
+      if (!avcC || !echantillons.length) throw new Error("Cet appareil n'a pas su encoder la vidéo.");
+      // Sans images B, l'ordre d'arrivée est l'ordre de lecture
+      for (let i = 1; i < echantillons.length; i++) {
+        if (echantillons[i].instant < echantillons[i - 1].instant) throw new Error("Encodeur incompatible (ordre des images).");
+      }
+      return { echantillons, avcC };
+    }
+    // N'importe quelle vidéo lisible par le navigateur devient un MP4 H.264 léger
+    async function convertirVideo(fichier, suivi) {
+      if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") {
+        throw new Error("Conversion impossible sur ce navigateur. Utilisez Chrome, Edge, Brave ou Safari à jour.");
+      }
+
+      let veille = null;
+      try {
+        veille = navigator.wakeLock ? await navigator.wakeLock.request("screen") : null; // écran allumé
+      } catch {
+        veille = null;
+      }
+
+      const adresse = URL.createObjectURL(fichier);
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = "auto";
+
+      try {
+        suivi("Lecture de la vidéo…");
+        await chargerVideo(video, adresse);
+
+        const duree = video.duration;
+        if (!isFinite(duree) || duree <= 0) throw new Error("Durée de la vidéo illisible.");
+        if (duree > 90) throw new Error("Vidéo trop longue (90 secondes maximum).");
+        if (!video.videoWidth || !video.videoHeight) throw new Error("Cette vidéo n'a pas d'image lisible.");
+
+        let reduction = 1;
+        for (let essai = 0; essai < 2; essai++) {
+          const p = parametresVideo(video.videoWidth, video.videoHeight, duree, reduction);
+
+          // Le meilleur profil H.264 que l'appareil sait encoder
+          p.config = null;
+          for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.420028"]) {
+            const essaiConfig = {
+              codec, width: p.largeur, height: p.hauteur, bitrate: p.debit, framerate: p.fps,
+              latencyMode: "quality", bitrateMode: "variable", avc: { format: "avc" }
+            };
+            try {
+              const reponse = await VideoEncoder.isConfigSupported(essaiConfig);
+              if (reponse.supported) {
+                p.config = essaiConfig;
+                break;
+              }
+            } catch {
+              // profil suivant
+            }
+          }
+          if (!p.config) throw new Error("Cet appareil ne sait pas encoder en H.264.");
+
+          const { echantillons, avcC } = await encoderImages(video, p, suivi);
+          suivi("Finalisation…");
+          const mp4 = ecrireMp4({ echantillons, avcC, largeur: p.largeur, hauteur: p.hauteur, fps: p.fps });
+
+          if (mp4.length <= VIDEO_LIMITE) {
+            await verifierMp4(mp4, p.largeur, duree);
+            return mp4;
+          }
+          // Trop lourde malgré la cible : on retente avec moins de débit
+          reduction = Math.min(0.8, VIDEO_CIBLE / mp4.length * 0.9);
+        }
+        throw new Error("Impossible de réduire cette vidéo sous 5 Mo. Essayez une vidéo plus courte.");
+      } finally {
+        video.onseeked = video.onerror = video.onloadeddata = video.onended = null;
+        video.removeAttribute("src");
+        video.load();
+        URL.revokeObjectURL(adresse);
+        if (veille) veille.release().catch(() => {});
+      }
+    }
+    // Contrôle final : le fichier produit doit se relire correctement
+    function verifierMp4(octets, largeur, duree) {
+      return new Promise((resolu, rejete) => {
+        const adresse = URL.createObjectURL(new Blob([octets], { type: "video/mp4" }));
+        const controle = document.createElement("video");
+        const fin = () => URL.revokeObjectURL(adresse);
+        const delai = setTimeout(() => { fin(); rejete(new Error("La vidéo convertie est illisible.")); }, 15000);
+        controle.onloadedmetadata = () => {
+          clearTimeout(delai);
+          fin();
+          if (controle.videoWidth === largeur && Math.abs(controle.duration - duree) < 1.5) resolu();
+          else rejete(new Error("La conversion a échoué (vidéo incohérente)."));
+        };
+        controle.onerror = () => {
+          clearTimeout(delai);
+          fin();
+          rejete(new Error("La vidéo convertie est illisible."));
+        };
+        controle.preload = "metadata";
+        controle.src = adresse;
+      });
+    }
+    async function preparerVideo(fichier, suivi = () => {}) {
+      const estVideo = fichier.type.startsWith("video/") || /[.](mp4|m4v|mov|webm|mkv|avi|3gp|mpg|mpeg|ts)$/i.test(fichier.name);
+      if (!estVideo) throw new Error("Ce fichier n'est pas une vidéo.");
+
+      // Déjà un MP4 H.264 assez léger : on garde la qualité d'origine, on place juste l'index au début
+      if (fichier.size <= VIDEO_LIMITE && (fichier.type === "video/mp4" || fichier.type === "video/quicktime")) {
+        const octets = new Uint8Array(await fichier.arrayBuffer());
+        if (estH264(octets)) return enBase64(optimiserMp4(octets));
+      }
+      // Sinon (autre format, HEVC, trop lourde…) : conversion
+      return enBase64(await convertirVideo(fichier, suivi));
     }
     document.getElementById("admin-applis-form").addEventListener("change", async e => {
       const champ = e.target;
@@ -2169,16 +2496,18 @@ const MENTIONS = {
 
       const nom = champ.dataset.fichier;
       const estPhoto = nom === "photo.jpg";
+      const estVideo = nom.endsWith(".mp4");
       const etatFichier = champ.parentElement.querySelector("small");
       const champs = document.querySelectorAll("#admin-applis-form input[type=file]");
       champs.forEach(c => c.disabled = true); // un seul envoi à la fois
-      etatFichier.textContent = "Envoi en cours…";
+      etatFichier.textContent = estVideo ? "Préparation de la vidéo…" : "Envoi en cours…";
 
       try {
-        const contenu = nom.endsWith(".mp4")
-          ? await preparerVideo(champ.files[0])
+        const contenu = estVideo
+          ? await preparerVideo(champ.files[0], texte => { etatFichier.textContent = texte; })
           : await preparerImage(champ.files[0], estPhoto ? 800 : 1600, estPhoto);
 
+        etatFichier.textContent = "Envoi en cours…";
         const reponse = await fetch(`${WORKER_URL}/fichiers/${nom}`, {
           method: "PUT",
           headers: {
@@ -2202,7 +2531,10 @@ const MENTIONS = {
           if (capture) capture.src = "data:image/jpeg;base64," + contenu;
         }
 
-        etatFichier.textContent = "Envoyé. En ligne pour tous d'ici quelques minutes.";
+        const taille = (contenu.length * 3 / 4 / 1000000).toFixed(1).replace(".", ",");
+        etatFichier.textContent = estVideo
+          ? `Vidéo envoyée (${taille} Mo). En ligne pour tous d'ici quelques minutes.`
+          : "Envoyé. En ligne pour tous d'ici quelques minutes.";
       } catch (erreur) {
         etatFichier.textContent = erreur instanceof TypeError
           ? "Connexion impossible."
@@ -2212,6 +2544,12 @@ const MENTIONS = {
         champ.value = "";
       }
     });
+    // Le champ vidéo accepte tous les formats (la conversion se fait à l'envoi)
+    (() => {
+      const champVideo = document.getElementById("admin-champ-video");
+      champVideo.accept = "video/*";
+      champVideo.parentElement.firstChild.textContent = "Vidéo (tous formats, convertie automatiquement)\n              ";
+    })();
   </script>
 
 <!-- mastercode:modules:start -->
