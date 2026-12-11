@@ -640,19 +640,21 @@
       background: var(--vert-fond);
       box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
     }
-    /* Signature calligraphiée : or, apparition en diagonale, reflet lent */
+    /* Signature calligraphiée : petite, or, apparition en diagonale, pivot lent */
     .signature {
       position: relative;
       display: grid;
       place-items: center;
-      width: 128px;
-      margin: 64px auto 0;
+      width: 56px;
+      margin: 44px auto 0;
+      -webkit-transform-style: preserve-3d;
+      transform: perspective(380px) rotateY(0deg);
     }
     .signature::before {
       content: "";
       position: absolute;
-      inset: -35%;
-      background: radial-gradient(closest-side, rgba(213, 178, 56, .22), transparent 72%);
+      inset: -60%;
+      background: radial-gradient(closest-side, rgba(213, 178, 56, .16), transparent 70%);
       opacity: 0;
       pointer-events: none;
     }
@@ -674,10 +676,13 @@
       mask: url(LB.png) 50% 52% / 152.8% auto no-repeat;
     }
     .signature-visible .signature-lb {
-      animation: signature-apparition 3.4s cubic-bezier(.45, .05, .4, 1) forwards;
+      animation: signature-apparition 2.2s cubic-bezier(.45, .05, .4, 1) forwards;
     }
     .signature-visible .signature-or {
-      animation: signature-reflet 8s ease-in-out 3.6s infinite;
+      animation: signature-reflet 10s ease-in-out 2.4s infinite;
+    }
+    .signature-visible {
+      animation: signature-pivot 10s ease-in-out 2.4s infinite;
     }
     .signature-visible::before {
       animation: signature-halo 6s ease-in-out 1s infinite;
@@ -685,6 +690,11 @@
     @keyframes signature-apparition {
       from { -webkit-mask-position: 10% 90%; mask-position: 10% 90%; }
       to { -webkit-mask-position: 90% 10%; mask-position: 90% 10%; }
+    }
+    @keyframes signature-pivot {
+      0%, 100% { transform: perspective(380px) rotateY(0deg); }
+      25% { transform: perspective(380px) rotateY(26deg); }
+      75% { transform: perspective(380px) rotateY(-26deg); }
     }
     @keyframes signature-reflet {
       0%, 55% { background-position: 0 0; }
@@ -695,7 +705,7 @@
       50% { opacity: 1; }
     }
     @media (min-width: 960px) {
-      .signature { width: 150px; margin-top: 80px; }
+      .signature { width: 64px; margin-top: 56px; }
     }
     @media (prefers-reduced-motion: reduce) {
       .signature-lb, .signature-visible .signature-lb {
@@ -703,7 +713,7 @@
         -webkit-mask-position: 90% 10%;
         mask-position: 90% 10%;
       }
-      .signature-visible .signature-or, .signature-visible::before { animation: none; }
+      .signature-visible, .signature-visible .signature-or, .signature-visible::before { animation: none; }
       .signature::before { opacity: .6; }
     }
     @media (max-width: 959px) {
