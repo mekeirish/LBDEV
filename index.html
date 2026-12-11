@@ -612,6 +612,34 @@
     }
     .admin-edition-tete > div { display: grid; gap: 4px; min-width: 0; }
     .admin-edition-tete strong { font-size: 1.2rem; }
+    .admin-poignee {
+      display: none;
+      flex: none;
+      place-items: center;
+      width: 30px;
+      height: 56px;
+      margin: -10px 0 -10px -6px;
+      color: var(--gris);
+      font-size: 1.3rem;
+      cursor: grab;
+      touch-action: none;
+    }
+    .admin-triable .admin-poignee { display: grid; }
+    .admin-triable::before {
+      content: "Glisse ⠿ pour changer l'ordre";
+      display: block;
+      margin: 0 0 10px 2px;
+      color: var(--gris);
+      font-size: .8rem;
+    }
+    .admin-rangee { -webkit-user-select: none; user-select: none; }
+    .admin-rangee-glisse {
+      position: relative;
+      z-index: 1;
+      border-color: var(--vert-bord);
+      background: var(--vert-fond);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+    }
     @media (max-width: 959px) {
       .page { padding-top: 20px; }
       .marque { display: none; }
@@ -1042,7 +1070,21 @@ const MENTIONS = {
         .replace(/^-+|-+$/g, "")
         .slice(0, 60);
     }
-    // La position dans la liste donne les fichiers : 1re = appli1.jpg et appli1.mp4
+    // Numéro de fichier d'une réalisation : stable, indépendant de sa position
+    function numeroDe(a, i) {
+      return a.n || i + 1;
+    }
+    function premierNumeroLibre() {
+      const pris = new Set(applisActuelles.map(numeroDe));
+      let n = 1;
+      while (pris.has(n)) n++;
+      return n;
+    }
+    // Liste prête à envoyer au Worker, avec les numéros de fichier
+    function versListe(liste) {
+      return liste.map((a, i) => ({ n: numeroDe(a, i), nom: a.nom, texte: a.texte, cat: a.cat || "app" }));
+    }
+    // Le numéro de la réalisation donne ses fichiers : n°1 = appli1.jpg et appli1.mp4
     function afficherApplis(liste) {
       listeApplis.replaceChildren();
 
@@ -1051,7 +1093,7 @@ const MENTIONS = {
         liste.forEach((a, i) => {
           if (!a.nom) return; // nom vide = réalisation masquée
           if ((a.cat || "app") !== categorie.cle) return;
-          elements.push({ nom: a.nom, texte: a.texte, numero: i + 1, categorie, slug: slugifier(a.nom) });
+          elements.push({ nom: a.nom, texte: a.texte, numero: numeroDe(a, i), categorie, slug: slugifier(a.nom) });
         });
         if (elements.length) listeApplis.appendChild(creerRuban(categorie, elements));
       });
@@ -1250,7 +1292,7 @@ const MENTIONS = {
       const categorie = CATEGORIES.find(c => c.cle === (a.cat || "app")) || CATEGORIES[0];
       // Le retour du téléphone, depuis la fiche, ramène au site et non à la page d'avant
       history.replaceState(null, "", location.pathname + location.search);
-      ouvrirFiche({ nom: a.nom, texte: a.texte, numero: index + 1, categorie, slug: cle });
+      ouvrirFiche({ nom: a.nom, texte: a.texte, numero: numeroDe(a, index), categorie, slug: cle });
     }
     const fiche = document.getElementById("fiche");
     let apresFermeture = null;
@@ -1557,6 +1599,7 @@ const MENTIONS = {
     })();
     let filtreAdmin = "tous";
     let numeroEdite = 0;
+    let indexEdite = -1;
     const CAT_COURTE = { app: "App", site: "Site", logiciel: "Logiciel" };
     // Comparaison sans accents ni majuscules
     function simplifier(texte) {
@@ -1580,18 +1623,22 @@ const MENTIONS = {
         return bouton;
       }));
 
+      // Le glisser-déposer n'a de sens que sur la liste complète
+      lignes.classList.toggle("admin-triable", filtreAdmin === "tous" && !requete);
+
       const rangees = [];
       applisActuelles.forEach((a, i) => {
         const cat = a.cat || "app";
         if (filtreAdmin !== "tous" && cat !== filtreAdmin) return;
         if (requete && !simplifier(a.nom + " " + a.texte).includes(requete)) return;
 
-        const numero = i + 1;
+        const numero = numeroDe(a, i);
         const rangee = document.createElement("button");
         rangee.type = "button";
         rangee.className = "admin-rangee" + (a.nom ? "" : " admin-rangee-masquee");
-        rangee.dataset.numero = numero;
+        rangee.dataset.index = i;
         rangee.innerHTML = `
+          <span class="admin-poignee" aria-hidden="true">⠿</span>
           <span class="admin-vignette"><span></span><img alt="" loading="lazy" decoding="async"></span>
           <span class="admin-rangee-texte"><strong></strong><small></small></span>
           <span class="admin-rangee-cat"></span>
@@ -1616,9 +1663,11 @@ const MENTIONS = {
       }
     }
     // Édition d'une seule réalisation à la fois
-    function ouvrirEditeur(numero) {
+    function ouvrirEditeur(index) {
+      indexEdite = index;
+      const a = applisActuelles[index] || { nom: "", texte: "", cat: "app" };
+      const numero = applisActuelles[index] ? numeroDe(a, index) : premierNumeroLibre();
       numeroEdite = numero;
-      const a = applisActuelles[numero - 1] || { nom: "", texte: "", cat: "app" };
 
       document.getElementById("admin-edition-titre").textContent = a.nom || "Nouvelle réalisation";
       document.getElementById("admin-edition-fichiers").textContent = `Réalisation ${numero} · appli${numero}.jpg · appli${numero}.mp4`;
@@ -1647,6 +1696,7 @@ const MENTIONS = {
     }
     function fermerEditeur() {
       numeroEdite = 0;
+      indexEdite = -1;
       document.getElementById("admin-vue-edition").hidden = true;
       document.getElementById("admin-vue-liste").hidden = false;
       afficherListeAdmin();
@@ -1655,6 +1705,7 @@ const MENTIONS = {
       if (!e.target.open) return;
       const etatApplis = document.getElementById("admin-applis-etat");
       numeroEdite = 0;
+      indexEdite = -1;
       document.getElementById("admin-vue-edition").hidden = true;
       document.getElementById("admin-vue-liste").hidden = false;
       etatApplis.textContent = "Chargement…";
@@ -1676,9 +1727,84 @@ const MENTIONS = {
       afficherListeAdmin();
     });
     document.getElementById("admin-applis-lignes").addEventListener("click", e => {
+      if (e.target.closest(".admin-poignee")) return; // fin d'un glissement
       const rangee = e.target.closest(".admin-rangee");
-      if (rangee) ouvrirEditeur(Number(rangee.dataset.numero));
+      if (rangee) ouvrirEditeur(Number(rangee.dataset.index));
     });
+    // Glisser-déposer : on attrape la poignée ⠿ et on déplace la ligne
+    (function () {
+      const lignes = document.getElementById("admin-applis-lignes");
+      const ecran = document.getElementById("admin");
+      let glisse = null;
+      let boucle = 0;
+
+      // Défile l'écran quand le doigt approche du haut ou du bas
+      function defiler() {
+        if (!glisse) return;
+        const haut = glisse.y < 110 ? -14 : 0;
+        const bas = glisse.y > innerHeight - 110 ? 14 : 0;
+        if (haut || bas) {
+          ecran.scrollTop += haut + bas;
+          placer();
+        }
+        boucle = requestAnimationFrame(defiler);
+      }
+      function placer() {
+        const autres = [...lignes.querySelectorAll(".admin-rangee")].filter(r => r !== glisse.rangee);
+        const suivante = autres.find(r => {
+          const cadre = r.getBoundingClientRect();
+          return glisse.y < cadre.top + cadre.height / 2;
+        });
+        if (suivante) {
+          if (glisse.rangee.nextElementSibling !== suivante) lignes.insertBefore(glisse.rangee, suivante);
+        } else if (lignes.lastElementChild !== glisse.rangee) {
+          lignes.appendChild(glisse.rangee);
+        }
+      }
+
+      lignes.addEventListener("pointerdown", e => {
+        const poignee = e.target.closest(".admin-poignee");
+        if (!poignee || !lignes.classList.contains("admin-triable")) return;
+        e.preventDefault();
+        const rangee = poignee.closest(".admin-rangee");
+        poignee.setPointerCapture(e.pointerId);
+        rangee.classList.add("admin-rangee-glisse");
+        glisse = { rangee, id: e.pointerId, y: e.clientY };
+        cancelAnimationFrame(boucle);
+        boucle = requestAnimationFrame(defiler);
+      });
+      lignes.addEventListener("pointermove", e => {
+        if (!glisse || e.pointerId !== glisse.id) return;
+        glisse.y = e.clientY;
+        placer();
+      });
+
+      async function deposer(e) {
+        if (!glisse || e.pointerId !== glisse.id) return;
+        const { rangee } = glisse;
+        glisse = null;
+        cancelAnimationFrame(boucle);
+        rangee.classList.remove("admin-rangee-glisse");
+
+        const ordre = [...lignes.querySelectorAll(".admin-rangee")].map(r => Number(r.dataset.index));
+        if (ordre.every((valeur, position) => valeur === position)) return; // rien n'a bougé
+
+        const etatApplis = document.getElementById("admin-applis-etat");
+        const base = versListe(applisActuelles);
+        etatApplis.textContent = "Enregistrement de l'ordre…";
+        try {
+          const resultat = await appelAdmin("/applis", "PUT", { applis: ordre.map(i => base[i]) });
+          applisActuelles = resultat.applis;
+          afficherApplis(applisActuelles);
+          etatApplis.textContent = "Ordre enregistré. Le site est à jour.";
+        } catch (erreur) {
+          etatApplis.textContent = erreur.message;
+        }
+        afficherListeAdmin();
+      }
+      lignes.addEventListener("pointerup", deposer);
+      lignes.addEventListener("pointercancel", deposer);
+    })();
     document.getElementById("admin-retour").addEventListener("click", fermerEditeur);
     function afficherStats(d) {
       const zone = document.getElementById("admin-stats-contenu");
@@ -1761,7 +1887,7 @@ const MENTIONS = {
         document.getElementById("admin-applis-etat").textContent = "40 réalisations au maximum.";
         return;
       }
-      ouvrirEditeur(applisActuelles.length + 1);
+      ouvrirEditeur(applisActuelles.length);
     };
     document.getElementById("admin-applis-form").addEventListener("submit", async e => {
       e.preventDefault();
@@ -1769,13 +1895,14 @@ const MENTIONS = {
       const etatApplis = document.getElementById("admin-applis-etat");
 
       const nom = document.getElementById("admin-champ-nom").value.trim();
-      if (!nom && numeroEdite > applisActuelles.length) {
+      if (!nom && indexEdite >= applisActuelles.length) {
         etatApplis.textContent = "Donnez un nom à la nouvelle réalisation.";
         return;
       }
 
-      const liste = applisActuelles.map(a => ({ nom: a.nom, texte: a.texte, cat: a.cat || "app" }));
-      liste[numeroEdite - 1] = {
+      const liste = versListe(applisActuelles);
+      liste[indexEdite] = {
+        n: numeroEdite,
         nom,
         texte: document.getElementById("admin-champ-texte").value.trim(),
         cat: document.getElementById("admin-champ-cat").value
