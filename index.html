@@ -716,6 +716,35 @@
       .signature-visible, .signature-visible .signature-or, .signature-visible::before { animation: none; }
       .signature::before { opacity: .6; }
     }
+    /* Petit bouton rond de partage, à côté de « Envoyer un message » */
+    .comptes button.compte-partage {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 46px;
+      height: 46px;
+      padding: 0;
+      border: 1px solid var(--trait);
+      border-radius: 16px;
+      background: var(--panneau);
+      color: var(--encre);
+      cursor: pointer;
+    }
+    .comptes button.compte-partage:hover { border-color: var(--bleu-bord); }
+    .comptes button.compte-partage svg {
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .comptes button.compte-partage.copie {
+      border-color: var(--vert-bord);
+      background: var(--vert-fond);
+      color: var(--accent);
+    }
     @media (max-width: 959px) {
       .page { padding-top: 20px; }
       .marque { display: none; }
@@ -1285,8 +1314,63 @@ const MENTIONS = {
       video.src = adresse;
       ecran.append(video, bouton);
     }
+    // Toutes les réalisations visibles, dans l'ordre des rubans (Applications, Sites, Logiciels)
+    function listeFiches() {
+      const elements = [];
+      CATEGORIES.forEach(categorie => {
+        applisActuelles.forEach((a, i) => {
+          if (!a.nom) return;
+          if ((a.cat || "app") !== categorie.cle) return;
+          elements.push({ nom: a.nom, texte: a.texte, numero: numeroDe(a, i), categorie, slug: slugifier(a.nom) });
+        });
+      });
+      return elements;
+    }
+    let ficheCourante = "";
+    let ficheEnChangement = false;
+    // sens = 1 : réalisation suivante ; sens = -1 : précédente (en boucle)
+    async function changerFiche(sens) {
+      if (ficheEnChangement || !fiche.open) return;
+      const liste = listeFiches();
+      if (liste.length < 2) return;
+      const position = liste.findIndex(x => x.slug === ficheCourante);
+      if (position < 0) return;
+      const voisine = liste[(position + sens + liste.length) % liste.length];
+
+      ficheEnChangement = true;
+      const contenu = fiche.querySelector(".fiche-contenu");
+      const doux = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      try {
+        if (doux) {
+          await contenu.animate(
+            [{ transform: "translateX(0)", opacity: 1 }, { transform: `translateX(${-sens * 48}px)`, opacity: 0 }],
+            { duration: 130, easing: "ease-in" }
+          ).finished;
+        }
+        ouvrirFiche(voisine);
+        fiche.scrollTop = 0;
+        if (doux) {
+          contenu.animate(
+            [{ transform: `translateX(${sens * 48}px)`, opacity: 0 }, { transform: "translateX(0)", opacity: 1 }],
+            { duration: 200, easing: "ease-out" }
+          );
+        }
+      } finally {
+        ficheEnChangement = false;
+      }
+    }
     function ouvrirFiche(e) {
       const large = e.categorie.cle !== "app";
+      const dejaOuverte = fiche.open;
+      // Passage d'une réalisation à l'autre : on coupe la vidéo précédente
+      const ancienne = document.querySelector("#fiche-ecran video");
+      if (ancienne) {
+        ancienne.pause();
+        ancienne.removeAttribute("src");
+        ancienne.load();
+      }
+      ficheCourante = e.slug;
+
       const ecran = document.createElement("div");
       ecran.className = large ? "ecran ecran-large" : "ecran";
       ecran.innerHTML = `
@@ -1321,10 +1405,15 @@ const MENTIONS = {
       };
 
       fiche.classList.toggle("fiche-large", large);
-      fiche.showModal();
-      document.body.style.overflow = "hidden";
-      // L'adresse devient …/LBDEV/#nom : copiable et partageable
-      history.pushState({ fiche: true }, "", "#" + e.slug);
+      if (dejaOuverte) {
+        // Même fiche ouverte : l'adresse change, sans ajouter d'étape à l'historique
+        history.replaceState({ fiche: true }, "", "#" + e.slug);
+      } else {
+        fiche.showModal();
+        document.body.style.overflow = "hidden";
+        // L'adresse devient …/LBDEV/#nom : copiable et partageable
+        history.pushState({ fiche: true }, "", "#" + e.slug);
+      }
       compter("fiche", e.slug);
       preparerLecture(ecran, `appli${e.numero}.mp4`, e.slug);
     }
@@ -1370,6 +1459,81 @@ const MENTIONS = {
       history.replaceState(null, "", location.pathname + location.search);
       ouvrirFiche({ nom: a.nom, texte: a.texte, numero: numeroDe(a, index), categorie, slug: cle });
     }
+    // Glisser à gauche / à droite dans une fiche : réalisation suivante / précédente
+    (function () {
+      const boite = document.getElementById("fiche");
+      let depart = null;
+
+      boite.addEventListener("touchstart", e => {
+        depart = e.touches.length === 1
+          ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() }
+          : null;
+      }, { passive: true });
+      boite.addEventListener("touchcancel", () => { depart = null; }, { passive: true });
+      boite.addEventListener("touchend", e => {
+        if (!depart) return;
+        const touche = e.changedTouches[0];
+        const dx = touche.clientX - depart.x;
+        const dy = touche.clientY - depart.y;
+        const duree = Date.now() - depart.t;
+        depart = null;
+        // Geste net : assez long, plutôt horizontal, assez rapide
+        if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5 || duree > 700) return;
+        changerFiche(dx < 0 ? 1 : -1);
+      }, { passive: true });
+
+      // Flèches du clavier pour l'ordinateur
+      document.addEventListener("keydown", e => {
+        if (!boite.open || e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.key === "ArrowRight") changerFiche(1);
+        if (e.key === "ArrowLeft") changerFiche(-1);
+      });
+    })();
+    // Petit bouton de partage du site, juste après « Envoyer un message »
+    (function () {
+      const li = document.createElement("li");
+      const bouton = document.createElement("button");
+      bouton.type = "button";
+      bouton.className = "compte-partage";
+      bouton.setAttribute("aria-label", "Partager le site");
+      bouton.title = "Partager le site";
+      const ICONE_PARTAGE = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.8l7.4-4.3M8.3 13.2l7.4 4.3"/></svg>`;
+      const ICONE_COPIE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+      bouton.innerHTML = ICONE_PARTAGE;
+
+      bouton.onclick = async () => {
+        // L'adresse du site, sans le #réalisation éventuel
+        const adresse = location.origin + location.pathname;
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: document.title, text: "Brahim Laiche, développeur d'applications, de sites et de logiciels.", url: adresse });
+          } catch {
+            // partage annulé
+          }
+          return;
+        }
+        let copie = false;
+        try {
+          await navigator.clipboard.writeText(adresse);
+          copie = true;
+        } catch {
+          copie = false;
+        }
+        bouton.classList.toggle("copie", copie);
+        bouton.innerHTML = copie ? ICONE_COPIE : ICONE_PARTAGE;
+        bouton.title = copie ? "Lien copié" : "Copie impossible";
+        setTimeout(() => {
+          bouton.classList.remove("copie");
+          bouton.innerHTML = ICONE_PARTAGE;
+          bouton.title = "Partager le site";
+        }, 1800);
+      };
+
+      li.appendChild(bouton);
+      const message = listeComptes.querySelector(".compte-message");
+      if (message) message.closest("li").after(li);
+      else listeComptes.prepend(li);
+    })();
     const fiche = document.getElementById("fiche");
     let apresFermeture = null;
     function terminerFermeture() {
