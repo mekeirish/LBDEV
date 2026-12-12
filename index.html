@@ -948,6 +948,54 @@
     .retour-case input { flex: none; width: 22px; height: 22px; padding: 0; accent-color: var(--accent); }
     .retour-supprimer { border-color: #6b3a3a; background: #2a1a1c; color: #f0a0a0; }
     .admin-details-champ { min-height: 260px; }
+    /* ---------- Détails : mise en forme Markdown ---------- */
+    .details-corps h3 { font-size: 1.15rem; letter-spacing: -.01em; line-height: 1.3; }
+    .details-corps h4 {
+      margin-top: 8px;
+      font-size: 1.02rem;
+      font-weight: 700;
+      letter-spacing: 0;
+      text-transform: none;
+      color: var(--accent);
+      line-height: 1.35;
+    }
+    .details-corps h5 {
+      margin-top: 6px;
+      font-size: .76rem;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--gris);
+    }
+    .details-corps strong { font-weight: 700; }
+    .details-corps em { font-style: italic; }
+    .details-corps code {
+      padding: 1px 6px;
+      border: 1px solid var(--trait);
+      border-radius: 6px;
+      background: var(--fond);
+      font: .88em ui-monospace, Menlo, Consolas, monospace;
+    }
+    .details-corps a { color: var(--bleu); text-underline-offset: 3px; }
+    .details-corps hr { border: 0; border-top: 1px solid var(--trait); margin: 4px 0; }
+    .details-corps blockquote {
+      padding: 4px 0 4px 14px;
+      border-left: 3px solid var(--vert-bord);
+      color: var(--gris);
+    }
+    .details-corps ul, .details-corps ol { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+    .details-corps li { position: relative; display: block; padding-left: 26px; }
+    .details-corps li::before { position: absolute; left: 0; top: 0; }
+    .details-corps ol { counter-reset: numero; }
+    .details-corps ol > li { counter-increment: numero; }
+    .details-corps ol > li::before {
+      content: counter(numero) ".";
+      min-width: 20px;
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .details-corps li > ul, .details-corps li > ol { margin-top: 7px; }
+    .details-corps li > ul > li::before { content: "\2022"; font-size: 1.1em; }
     @media (max-width: 959px) {
       .page { padding-top: 20px; }
       .marque { display: none; }
@@ -1623,28 +1671,133 @@ const MENTIONS = {
     }
     // Modale « Détails » : explique le produit (texte saisi dans le côté privé)
     let etatDetails = 0; // 0 fermée, 1 ouverte, 2 fermée et retour d'historique en cours
+    // Mise en forme Markdown : **gras**, *italique*, `code`, [lien](https://…), titres, listes imbriquées, citations
+    function enLigne(texte, parent) {
+      const motif = /\*\*(.+?)\*\*|\*([^*\s](?:[^*]*?[^*\s])?)\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+      let position = 0;
+      let trouve;
+      while ((trouve = motif.exec(texte))) {
+        if (trouve.index > position) parent.appendChild(document.createTextNode(texte.slice(position, trouve.index)));
+        if (trouve[1] !== undefined) {
+          const gras = document.createElement("strong");
+          enLigne(trouve[1], gras);
+          parent.appendChild(gras);
+        } else if (trouve[2] !== undefined) {
+          const italique = document.createElement("em");
+          enLigne(trouve[2], italique);
+          parent.appendChild(italique);
+        } else if (trouve[3] !== undefined) {
+          const code = document.createElement("code");
+          code.textContent = trouve[3];
+          parent.appendChild(code);
+        } else {
+          const lien = document.createElement("a");
+          lien.href = trouve[5];
+          lien.target = "_blank";
+          lien.rel = "noopener noreferrer";
+          enLigne(trouve[4], lien);
+          parent.appendChild(lien);
+        }
+        position = motif.lastIndex;
+      }
+      if (position < texte.length) parent.appendChild(document.createTextNode(texte.slice(position)));
+    }
     function contenuDetails(texte) {
       const fragment = document.createDocumentFragment();
-      let liste = null;
-      texte.replace(/\r/g, "").split("\n").forEach(brut => {
-        const ligne = brut.trim();
-        const puce = /^[-•*]\s+(.*)$/.exec(ligne);
-        if (puce) {
-          if (!liste) {
-            liste = document.createElement("ul");
-            fragment.appendChild(liste);
-          }
-          const li = document.createElement("li");
-          li.textContent = puce[1];
-          liste.appendChild(li);
+      let paragraphe = null;   // paragraphe en cours (les lignes se suivent)
+      let citation = null;     // citation en cours
+      let pile = [];           // listes imbriquées : { indent, liste, dernier }
+
+      const finBlocs = () => {
+        paragraphe = null;
+        citation = null;
+        pile = [];
+      };
+
+      texte.replace(/\r/g, "").replace(/\t/g, "  ").split("\n").forEach(brut => {
+        if (!brut.trim()) {
+          finBlocs();
           return;
         }
-        liste = null;
-        if (!ligne) return;
-        const titre = /^#{1,3}\s+(.*)$/.exec(ligne);
-        const element = document.createElement(titre ? "h4" : "p");
-        element.textContent = titre ? titre[1] : ligne;
-        fragment.appendChild(element);
+        const ligne = brut.trim();
+
+        const titre = /^(#{1,6})\s+(.*)$/.exec(ligne);
+        if (titre) {
+          finBlocs();
+          const niveau = titre[1].length;
+          const element = document.createElement(niveau === 1 ? "h3" : niveau === 2 ? "h4" : "h5");
+          enLigne(titre[2], element);
+          fragment.appendChild(element);
+          return;
+        }
+        if (/^([-*_])(\s*\1){2,}$/.test(ligne)) {
+          finBlocs();
+          fragment.appendChild(document.createElement("hr"));
+          return;
+        }
+
+        const item = /^(\s*)([-*•+]|\d+[.)])\s+(.*)$/.exec(brut);
+        if (item) {
+          paragraphe = null;
+          citation = null;
+          const indent = item[1].length;
+          const ordonnee = /^\d/.test(item[2]);
+
+          while (pile.length && pile[pile.length - 1].indent > indent) pile.pop();
+          let courant = pile[pile.length - 1];
+          if (!courant || indent > courant.indent) {
+            // Nouvelle liste (ou sous-liste rattachée à l'élément précédent)
+            const liste = document.createElement(ordonnee ? "ol" : "ul");
+            if (courant && courant.dernier) courant.dernier.appendChild(liste);
+            else fragment.appendChild(liste);
+            courant = { indent, liste, dernier: null };
+            pile.push(courant);
+          } else if (courant.liste.tagName !== (ordonnee ? "OL" : "UL")) {
+            // Même niveau mais autre type de liste
+            const liste = document.createElement(ordonnee ? "ol" : "ul");
+            const parent = pile.length > 1 ? pile[pile.length - 2].dernier : null;
+            (parent || fragment).appendChild(liste);
+            courant = { indent, liste, dernier: null };
+            pile[pile.length - 1] = courant;
+          }
+          const li = document.createElement("li");
+          if (ordonnee) li.dataset.numero = item[2].replace(/[^\d]/g, "");
+          enLigne(item[3], li);
+          courant.liste.appendChild(li);
+          courant.dernier = li;
+          return;
+        }
+
+        const quote = /^>\s?(.*)$/.exec(ligne);
+        if (quote) {
+          pile = [];
+          paragraphe = null;
+          if (!citation) {
+            citation = document.createElement("blockquote");
+            fragment.appendChild(citation);
+          } else {
+            citation.appendChild(document.createTextNode(" "));
+          }
+          enLigne(quote[1], citation);
+          return;
+        }
+
+        // Ligne de texte : suite d'un élément de liste (indentée) ou paragraphe
+        if (pile.length && /^\s/.test(brut) && pile[pile.length - 1].dernier) {
+          const suite = pile[pile.length - 1].dernier;
+          suite.appendChild(document.createTextNode(" "));
+          enLigne(ligne, suite);
+          return;
+        }
+        pile = [];
+        citation = null;
+        if (!paragraphe) {
+          paragraphe = document.createElement("p");
+          fragment.appendChild(paragraphe);
+        } else {
+          paragraphe.appendChild(document.createTextNode(" "));
+        }
+        enLigne(ligne, paragraphe);
       });
       return fragment;
     }
@@ -2095,7 +2248,7 @@ const MENTIONS = {
       champ.innerHTML = `Détails (affichés par le bouton « Détails »)
         <textarea id="admin-champ-details" class="admin-details-champ" maxlength="${LIMITE}" placeholder="Expliquez le produit : à quoi il sert, pour qui, ce qu'il apporte."></textarea>
         <small class="admin-date" id="admin-details-compteur"></small>
-        <small class="admin-date">Une ligne vide sépare les paragraphes. Une ligne commençant par « - » devient une puce, « ## » un sous-titre. Vide = pas de bouton Détails.</small>`;
+        <small class="admin-date">Mise en forme Markdown : # titres, **gras**, *italique*, - listes (décalez de 2 espaces pour une sous-liste), 1. liste numérotée, [texte](https://…) lien. Vide = pas de bouton Détails.</small>`;
       avant.before(champ);
 
       const texte = document.getElementById("admin-champ-details");
