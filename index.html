@@ -745,6 +745,130 @@
       background: var(--vert-fond);
       color: var(--accent);
     }
+    /* ---------- Retours clients ---------- */
+    .retours .ruban-piste { padding-top: 6px; }
+    .retour {
+      position: relative;
+      flex: 0 0 auto;
+      display: grid;
+      align-content: space-between;
+      gap: 18px;
+      width: min(80vw, 300px);
+      padding: 22px 18px 18px;
+      border: 1px solid var(--trait);
+      border-radius: 22px;
+      background: linear-gradient(160deg, var(--panneau), #131720);
+      overflow: hidden;
+      scroll-snap-align: start;
+    }
+    .retour::before {
+      content: "\201C";
+      position: absolute;
+      top: -4px;
+      right: 14px;
+      font: 700 5.2rem/1 Georgia, serif;
+      color: var(--accent);
+      opacity: .16;
+      pointer-events: none;
+    }
+    .retour-texte { position: relative; font-size: .95rem; line-height: 1.6; }
+    .retour-pied { display: flex; align-items: center; gap: 11px; }
+    .retour-initiale {
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border: 1px solid var(--vert-bord);
+      border-radius: 50%;
+      background: var(--vert-fond);
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .retour-qui { display: grid; min-width: 0; }
+    .retour-qui strong { font-size: .9rem; }
+    .retour-qui span { color: var(--gris); font-size: .78rem; }
+    .retour-exemple {
+      margin-left: auto;
+      padding: 2px 8px;
+      border: 1px dashed var(--trait);
+      border-radius: 8px;
+      color: var(--gris);
+      font-size: .68rem;
+      letter-spacing: .04em;
+      white-space: nowrap;
+    }
+
+    /* ---------- Tarifs ---------- */
+    .tarifs-grille {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+    .tarif {
+      display: grid;
+      align-content: start;
+      gap: 10px;
+      padding: 22px 18px 18px;
+      border: 1px solid var(--trait);
+      border-radius: 22px;
+      background: var(--panneau);
+    }
+    .tarif-vedette {
+      border-color: var(--vert-bord);
+      background: linear-gradient(160deg, var(--vert-fond), var(--panneau) 70%);
+    }
+    .tarif-etiquette {
+      justify-self: start;
+      padding: 2px 9px;
+      border: 1px solid var(--vert-bord);
+      border-radius: 8px;
+      color: var(--accent);
+      font-size: .7rem;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+    }
+    .tarif h3 { font-size: 1.1rem; }
+    .tarif-prix { display: flex; align-items: baseline; gap: 8px; }
+    .tarif-prix small { color: var(--gris); font-size: .8rem; }
+    .tarif-prix strong { font-size: 1.9rem; letter-spacing: -.02em; line-height: 1.1; }
+    .tarif p { color: var(--gris); font-size: .92rem; }
+    .tarif ul { display: grid; gap: 6px; margin: 4px 0 6px; list-style: none; font-size: .9rem; }
+    .tarif li { display: flex; gap: 8px; }
+    .tarif li::before { content: "\2713"; color: var(--accent); font-weight: 700; }
+    .tarif button {
+      min-height: 46px;
+      border: 1px solid var(--bleu-bord);
+      border-radius: 16px;
+      background: var(--bleu-fond);
+      color: var(--bleu);
+      font: 600 .92rem system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .tarif-vedette button { border-color: var(--vert-bord); background: var(--vert-fond); color: var(--accent); }
+    .tarifs-note { margin-top: 14px; color: var(--gris); font-size: .82rem; }
+    @media (min-width: 760px) {
+      .tarifs-grille { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    /* ---------- Bouton WhatsApp rond ---------- */
+    .comptes button.compte-whatsapp { color: var(--accent); border-color: var(--vert-bord); background: var(--vert-fond); }
+    /* Éléments ajoutés automatiquement par Bmastercode : masqués */
+    #mastercode-signature,
+    #mastercode-offline { display: none !important; }
+    html, body { overscroll-behavior: auto !important; }
+    body {
+      -webkit-user-select: text !important;
+      user-select: text !important;
+      -webkit-touch-callout: default !important;
+    }
+    /* Le texte reste sélectionnable ; ces zones gardent leur comportement tactile */
+    .photo, .photo *, button, .vignette, .admin-poignee {
+      -webkit-user-select: none !important;
+      user-select: none !important;
+      -webkit-touch-callout: none !important;
+    }
     @media (max-width: 959px) {
       .page { padding-top: 20px; }
       .marque { display: none; }
@@ -1129,6 +1253,49 @@ const MENTIONS = {
 
     const listeComptes = document.getElementById("comptes");
 
+    // Retours clients. fictif: true affiche l'étiquette « Exemple » ; retire-la pour un vrai retour (avec l'accord du client)
+    const TEMOIGNAGES = [
+      {
+        nom: "Karim",
+        metier: "Gérant de supérette",
+        texte: "Mes clients commandent depuis leur téléphone et passent récupérer. Plus d'appels de dernière minute, et l'application est livrée comme je l'avais demandée.",
+        fictif: true
+      },
+      {
+        nom: "Sonia",
+        metier: "Restauratrice",
+        texte: "Les clients scannent le QR de la table et commandent. Le service est plus calme, et je modifie ma carte moi-même, sans rien demander.",
+        fictif: true
+      },
+      {
+        nom: "Yanis",
+        metier: "Entrepreneur",
+        texte: "Brahim a compris mon métier en une conversation. J'avais une idée floue, j'ai reçu une application claire que mon équipe utilise tous les jours.",
+        fictif: true
+      }
+    ];
+    // Fourchettes de prix, modifiables ici
+    const TARIFS = [
+      {
+        nom: "Site vitrine",
+        prix: "290 €",
+        texte: "Votre activité en ligne, simple et rapide à mettre en place.",
+        points: ["Présentation, photos, contact", "Bouton WhatsApp et formulaire", "Adapté au téléphone"]
+      },
+      {
+        nom: "Application web (PWA)",
+        prix: "690 €",
+        texte: "Une vraie application, installable sur le téléphone de vos clients.",
+        points: ["Commande, réservation ou suivi", "Fonctionne même avec peu de réseau", "Votre logo et vos couleurs"],
+        vedette: true
+      },
+      {
+        nom: "Application complète",
+        prix: "1 190 €",
+        texte: "Pour un métier entier : plusieurs profils, données en temps réel.",
+        points: ["Comptes et espace d'administration", "Application Android (APK) ou logiciel Windows (EXE)", "Notifications et statistiques"]
+      }
+    ];
     COMPTES.filter(c => c.lien).forEach(c => {
       const li = document.createElement("li");
       li.innerHTML = `<a href="${c.lien}" target="_blank" rel="noopener">${c.nom}</a>`;
@@ -1533,6 +1700,157 @@ const MENTIONS = {
       const message = listeComptes.querySelector(".compte-message");
       if (message) message.closest("li").after(li);
       else listeComptes.prepend(li);
+    })();
+    // Bouton WhatsApp rond, à côté du bouton partager (masqué tant que le numéro est vide)
+    (function () {
+      if (!WHATSAPP) return;
+      const li = document.createElement("li");
+      const bouton = document.createElement("button");
+      bouton.type = "button";
+      bouton.className = "compte-partage compte-whatsapp";
+      bouton.setAttribute("aria-label", "Écrire sur WhatsApp");
+      bouton.title = "Écrire sur WhatsApp";
+      bouton.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a8.4 8.4 0 0 1-12.4 7.4L3.5 20.5l1.2-4.1A8.4 8.4 0 1 1 20 11.5z"/><path d="M9.3 8.4c.1 2.3 2.4 4.6 4.7 4.7l1-1.1-1.6-1-.8.6a4 4 0 0 1-1.7-1.7l.6-.8-1-1.6z"/></svg>`;
+      bouton.onclick = () => {
+        window.open("https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent("Bonjour, je viens de votre site."), "_blank", "noopener");
+      };
+      li.appendChild(bouton);
+      const partage = listeComptes.querySelector(".compte-partage");
+      if (partage) partage.closest("li").after(li);
+      else listeComptes.prepend(li);
+    })();
+    /* ========== RETOURS CLIENTS ET TARIFS ========== */
+
+    (function () {
+      const formulaireSection = document.getElementById("formulaire").closest("section");
+      const doux = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      // ----- Ruban des retours clients -----
+      if (TEMOIGNAGES.length) {
+        const section = document.createElement("section");
+        section.className = "retours";
+        section.innerHTML = `
+          <div class="ruban">
+            <div class="ruban-tete">
+              <h2>Retours clients</h2>
+              <div class="ruban-fleches" hidden>
+                <button type="button" class="ruban-fleche" aria-label="Précédent">‹</button>
+                <button type="button" class="ruban-fleche" aria-label="Suivant">›</button>
+              </div>
+            </div>
+            <div class="ruban-piste"></div>
+          </div>
+        `;
+        const piste = section.querySelector(".ruban-piste");
+
+        TEMOIGNAGES.forEach(t => {
+          const carte = document.createElement("figure");
+          carte.className = "retour";
+          carte.innerHTML = `
+            <blockquote class="retour-texte"></blockquote>
+            <figcaption class="retour-pied">
+              <span class="retour-initiale"></span>
+              <span class="retour-qui"><strong></strong><span></span></span>
+            </figcaption>
+          `;
+          carte.querySelector(".retour-texte").textContent = t.texte;
+          carte.querySelector(".retour-initiale").textContent = t.nom.charAt(0).toUpperCase();
+          carte.querySelector("strong").textContent = t.nom;
+          carte.querySelector(".retour-qui span").textContent = t.metier;
+          if (t.fictif) {
+            const etiquette = document.createElement("span");
+            etiquette.className = "retour-exemple";
+            etiquette.textContent = "Exemple";
+            carte.querySelector(".retour-pied").appendChild(etiquette);
+          }
+          piste.appendChild(carte);
+        });
+
+        const fleches = section.querySelector(".ruban-fleches");
+        const [precedent, suivant] = fleches.querySelectorAll("button");
+        const majFleches = () => {
+          const max = piste.scrollWidth - piste.clientWidth;
+          fleches.hidden = max <= 4;
+          precedent.disabled = piste.scrollLeft <= 4;
+          suivant.disabled = piste.scrollLeft >= max - 4;
+          piste.classList.toggle("a-suite", piste.scrollLeft < max - 4);
+        };
+        const defiler = sens => piste.scrollBy({ left: sens * piste.clientWidth * 0.8, behavior: doux ? "smooth" : "auto" });
+        precedent.onclick = () => defiler(-1);
+        suivant.onclick = () => defiler(1);
+        piste.addEventListener("scroll", majFleches, { passive: true });
+        new ResizeObserver(majFleches).observe(piste);
+
+        formulaireSection.before(section);
+      }
+
+      // ----- Tarifs -----
+      if (TARIFS.length) {
+        const section = document.createElement("section");
+        section.className = "tarifs";
+        section.innerHTML = `
+          <h2>Tarifs</h2>
+          <div class="tarifs-grille"></div>
+          <p class="tarifs-note">Prix indicatifs, à partir de. Devis gratuit et sans engagement selon votre besoin.</p>
+        `;
+        const grille = section.querySelector(".tarifs-grille");
+
+        TARIFS.forEach(t => {
+          const carte = document.createElement("article");
+          carte.className = t.vedette ? "tarif tarif-vedette" : "tarif";
+          carte.innerHTML = `
+            <span class="tarif-etiquette" hidden>Recommandé</span>
+            <h3></h3>
+            <div class="tarif-prix"><small>dès</small><strong></strong></div>
+            <p></p>
+            <ul></ul>
+            <button type="button">Demander un devis</button>
+          `;
+          carte.querySelector(".tarif-etiquette").hidden = !t.vedette;
+          carte.querySelector("h3").textContent = t.nom;
+          carte.querySelector("strong").textContent = t.prix;
+          carte.querySelector("p").textContent = t.texte;
+          t.points.forEach(point => {
+            const li = document.createElement("li");
+            li.textContent = point;
+            carte.querySelector("ul").appendChild(li);
+          });
+          carte.querySelector("button").onclick = () => {
+            const message = document.querySelector("#formulaire textarea");
+            // On ne remplace jamais un texte écrit par le visiteur
+            if (!message.value || message.value.startsWith("Bonjour, je voudrais ")) {
+              message.value = `Bonjour, je voudrais un devis pour : ${t.nom}.`;
+            }
+            allerAuFormulaire();
+          };
+          grille.appendChild(carte);
+        });
+
+        formulaireSection.before(section);
+      }
+    })();
+    // Neutralise ce que les modules ajoutés par Bmastercode ont de gênant pour les visiteurs
+    (function () {
+      // Plus de bips quand la connexion se coupe ou revient
+      window.AudioContext = undefined;
+      window.webkitAudioContext = undefined;
+
+      // L'écran ne reste plus allumé sur le site (sauf pendant l'envoi d'une vidéo, côté privé)
+      const veille = navigator.wakeLock;
+      if (veille) {
+        Object.defineProperty(navigator, "wakeLock", {
+          configurable: true,
+          get() {
+            return document.querySelector("#admin-applis-form input[type=file]:disabled") ? veille : undefined;
+          }
+        });
+      }
+
+      // Zoom au pincement et menu clic droit rendus aux visiteurs (sauf sur la photo, qui sert de clé du côté privé)
+      document.addEventListener("gesturestart", e => e.stopImmediatePropagation(), true);
+      document.addEventListener("contextmenu", e => {
+        if (!e.target.closest || !e.target.closest(".photo, .admin")) e.stopImmediatePropagation();
+      }, true);
     })();
     const fiche = document.getElementById("fiche");
     let apresFermeture = null;
