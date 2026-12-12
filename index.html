@@ -1017,6 +1017,80 @@
     }
     .retour-suite:hover { text-decoration: underline; }
     .retour-suite[hidden] { display: none; }
+    /* ---------- Langues : bouton FR / EN / AR et arabe (de droite à gauche) ---------- */
+    .comptes li.langue { position: relative; }
+    .comptes button.compte-langue {
+      width: auto;
+      gap: 8px;
+      padding: 0 14px;
+    }
+    .compte-langue .langue-code { font: 700 .8rem system-ui, sans-serif; letter-spacing: .04em; }
+    .langue-menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      inset-inline-start: 0;
+      z-index: 30;
+      display: grid;
+      gap: 2px;
+      min-width: 160px;
+      padding: 6px;
+      border: 1px solid var(--trait);
+      border-radius: 16px;
+      background: var(--panneau);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, .45);
+      list-style: none;
+    }
+    .langue-menu[hidden] { display: none; }
+    .langue-menu.langue-menu-fin { inset-inline-start: auto; inset-inline-end: 0; }
+    .langue-menu button {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      min-height: 44px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 11px;
+      background: none;
+      color: var(--encre);
+      font: 600 .95rem system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .langue-menu button:hover { background: var(--fond); }
+    .langue-menu button[aria-checked="true"] { color: var(--accent); }
+    .langue-menu button[aria-checked="true"]::after { content: "\2713"; font-weight: 700; }
+
+    /* Arabe : lettres liées (pas d'espacement ni de capitales) et police adaptée */
+    html[lang="ar"] *:not(code):not(svg):not(svg *) {
+      font-family: "Segoe UI", Tahoma, "Noto Naskh Arabic", "Noto Sans Arabic", system-ui, sans-serif;
+      letter-spacing: 0 !important;
+      text-transform: none !important;
+    }
+    html[lang="ar"] body { line-height: 1.75; }
+
+    /* Les rubans défilent toujours de gauche à droite (le calcul des flèches en dépend) ;
+       les cartes, elles, se lisent de droite à gauche */
+    html[dir="rtl"] .ruban-piste, html[dir="rtl"] .ruban-fleches { direction: ltr; }
+    html[dir="rtl"] .vignette, html[dir="rtl"] .retour { direction: rtl; text-align: right; }
+    html[dir="rtl"] .fiche-fermer { right: auto; left: 12px; }
+    html[dir="rtl"] .fiche-partager { left: auto; right: 12px; }
+    html[dir="rtl"] .modale-contenu > h3 { padding-right: 0; padding-left: 56px; }
+    html[dir="rtl"] .retour::before { right: auto; left: 14px; }
+    html[dir="rtl"] .retour-exemple { margin-left: 0; margin-right: auto; }
+    html[dir="rtl"] .details-corps blockquote {
+      padding: 4px 14px 4px 0;
+      border-left: 0;
+      border-right: 3px solid var(--vert-bord);
+    }
+    html[dir="rtl"] .details-corps li { padding-left: 0; padding-right: 26px; }
+    html[dir="rtl"] .details-corps li::before { left: auto; right: 0; }
+    html[dir="rtl"] .mentions p { text-align: right; }
+    /* Le champ piège des robots est rejeté à gauche ; en arabe cela créerait un défilement horizontal */
+    html[dir="rtl"] .piege { left: auto; right: -9999px; }
+    /* Texte français dans une page arabe : il garde son sens de lecture */
+    html[dir="rtl"] #fiche-texte, html[dir="rtl"] #fiche-nom, html[dir="rtl"] .retour-texte,
+    html[dir="rtl"] .details-corps p { unicode-bidi: plaintext; text-align: start; }
     @media (max-width: 959px) {
       .page { padding-top: 20px; }
       .marque { display: none; }
@@ -1917,8 +1991,8 @@ const MENTIONS = {
         compter("demande", e.slug);
         const message = document.querySelector("#formulaire textarea");
         // On ne remplace jamais un texte écrit par le visiteur
-        if (!message.value || message.value.startsWith("Bonjour, je voudrais ")) {
-          message.value = `Bonjour, je voudrais ${e.categorie.article} comme ${e.nom}.`;
+        if (demandeAuto(message.value)) {
+          message.value = phraseDemande(e.categorie.cle, e.nom);
         }
         apresFermeture = allerAuFormulaire;
         fiche.close();
@@ -2144,8 +2218,8 @@ const MENTIONS = {
           carte.querySelector("button").onclick = () => {
             const message = document.querySelector("#formulaire textarea");
             // On ne remplace jamais un texte écrit par le visiteur
-            if (!message.value || message.value.startsWith("Bonjour, je voudrais ")) {
-              message.value = `Bonjour, je voudrais un devis pour : ${t.nom}.`;
+            if (demandeAuto(message.value)) {
+              message.value = phraseDevis(t.nom);
             }
             allerAuFormulaire();
           };
@@ -2520,6 +2594,419 @@ const MENTIONS = {
         }
       };
     })();
+    /* ========== LANGUES : FR / EN / AR ========== */
+
+    // Le français est la langue d'origine : chaque texte du site est cherché ici
+    // (français → anglais → arabe). Un texte absent de cette liste reste en français.
+    const TEXTES = [
+      // En-tête
+      ["Photo de Brahim Laiche", "Photo of Brahim Laiche", "صورة براهيم لعيش"],
+      ["Vous parlez métier, je le traduis en application.", "You speak your trade, I turn it into an application.", "أنتم تتحدثون بلغة مهنتكم، وأنا أحوّلها إلى تطبيق."],
+      ["Applications mobiles, sites et logiciels sur mesure pour commerçants, entrepreneurs, start-up et développeurs.", "Custom mobile applications, websites and software for shopkeepers, entrepreneurs, start-ups and developers.", "تطبيقات جوال ومواقع وبرمجيات حسب الطلب للتجار ورواد الأعمال والشركات الناشئة والمطوّرين."],
+      ["Technologies", "Technologies", "التقنيات"],
+      ["Envoyer un message", "Send a message", "أرسل رسالة"],
+      ["Partager le site", "Share the site", "مشاركة الموقع"],
+      ["Écrire sur WhatsApp", "Write on WhatsApp", "راسلني على واتساب"],
+      ["Langue", "Language", "اللغة"],
+
+      // Rubans et fiches
+      ["Applications", "Apps", "تطبيقات"],
+      ["Sites", "Websites", "مواقع"],
+      ["Logiciels", "Software", "برمجيات"],
+      ["Précédent", "Previous", "السابق"],
+      ["Suivant", "Next", "التالي"],
+      ["▶ Voir en action", "▶ See it in action", "▶ شاهده أثناء العمل"],
+      ["Chargement…", "Loading…", "جارٍ التحميل…"],
+      ["Partager", "Share", "مشاركة"],
+      ["Fermer", "Close", "إغلاق"],
+      ["Détails", "Details", "التفاصيل"],
+      ["Je veux la même →", "I want the same one →", "أريد مثله ←"],
+      ["Je veux le même →", "I want the same one →", "أريد مثله ←"],
+      ["Lien copié ✓", "Link copied ✓", "تم نسخ الرابط ✓"],
+      ["Lien copié", "Link copied", "تم نسخ الرابط"],
+      ["Copie impossible", "Copy failed", "تعذّر النسخ"],
+      ["Aucun détail pour le moment.", "No details yet.", "لا توجد تفاصيل حاليًا."],
+      ["Impossible de charger les détails. Vérifiez votre connexion puis réessayez.", "Unable to load the details. Check your connection and try again.", "تعذّر تحميل التفاصيل. تحققوا من اتصالكم ثم أعيدوا المحاولة."],
+
+      // Retours clients
+      ["Retours clients", "Client feedback", "آراء العملاء"],
+      ["Exemple", "Example", "مثال"],
+      ["Capture à venir", "Screenshot coming soon", "لقطة الشاشة قريبًا"],
+      ["Lire la suite", "Read more", "قراءة المزيد"],
+      ["Karim", "Karim", "كريم"],
+      ["Sonia", "Sonia", "سونيا"],
+      ["Yanis", "Yanis", "ياسين"],
+      ["Gérant de supérette", "Convenience store manager", "مسيّر متجر بقالة"],
+      ["Restauratrice", "Restaurant owner", "صاحبة مطعم"],
+      ["Entrepreneur", "Entrepreneur", "رائد أعمال"],
+      ["Mes clients commandent depuis leur téléphone et passent récupérer. Plus d'appels de dernière minute, et l'application est livrée comme je l'avais demandée.", "My customers order from their phones and come to pick up. No more last-minute calls, and the application was delivered just as I asked.", "زبائني يطلبون من هواتفهم ثم يمرّون للاستلام. لا مزيد من المكالمات في اللحظة الأخيرة، وقد سُلِّم التطبيق كما طلبته تمامًا."],
+      ["Les clients scannent le QR de la table et commandent. Le service est plus calme, et je modifie ma carte moi-même, sans rien demander.", "Customers scan the QR code on the table and order. Service is calmer, and I edit my menu myself, without asking anyone.", "يمسح الزبائن رمز QR على الطاولة ويطلبون. صارت الخدمة أهدأ، وأعدّل قائمتي بنفسي دون أن أطلب من أحد."],
+      ["Brahim a compris mon métier en une conversation. J'avais une idée floue, j'ai reçu une application claire que mon équipe utilise tous les jours.", "Brahim understood my business in a single conversation. I had a vague idea and received a clear application that my team uses every day.", "فهم براهيم مهنتي في محادثة واحدة. كانت لدي فكرة غامضة، فتلقيت تطبيقًا واضحًا يستخدمه فريقي كل يوم."],
+
+      // Tarifs
+      ["Tarifs", "Pricing", "الأسعار"],
+      ["dès", "from", "ابتداءً من"],
+      ["Recommandé", "Recommended", "موصى به"],
+      ["Demander un devis", "Request a quote", "اطلب عرض سعر"],
+      ["Prix indicatifs, à partir de. Devis gratuit et sans engagement selon votre besoin.", "Indicative prices, starting from. Free, no-obligation quote based on your needs.", "أسعار إرشادية، ابتداءً من. عرض سعر مجاني وبدون التزام حسب حاجتكم."],
+      ["Site vitrine", "Showcase website", "موقع تعريفي"],
+      ["Votre activité en ligne, simple et rapide à mettre en place.", "Your business online, simple and quick to set up.", "نشاطكم على الإنترنت، بسيط وسريع الإعداد."],
+      ["Présentation, photos, contact", "Presentation, photos, contact", "عرض النشاط والصور وبيانات التواصل"],
+      ["Bouton WhatsApp et formulaire", "WhatsApp button and contact form", "زر واتساب ونموذج مراسلة"],
+      ["Adapté au téléphone", "Made for phones", "مهيّأ للهاتف"],
+      ["Application web (PWA)", "Web app (PWA)", "تطبيق ويب (PWA)"],
+      ["Une vraie application, installable sur le téléphone de vos clients.", "A real application, installable on your customers' phones.", "تطبيق حقيقي يمكن تثبيته على هواتف زبائنكم."],
+      ["Commande, réservation ou suivi", "Ordering, booking or tracking", "طلب أو حجز أو متابعة"],
+      ["Fonctionne même avec peu de réseau", "Works even with a weak connection", "يعمل حتى مع ضعف الشبكة"],
+      ["Votre logo et vos couleurs", "Your logo and your colours", "شعاركم وألوانكم"],
+      ["Application complète", "Complete application", "تطبيق متكامل"],
+      ["Pour un métier entier : plusieurs profils, données en temps réel.", "For a whole business: several user profiles, real-time data.", "لمهنة كاملة: عدة أنواع من الحسابات وبيانات فورية."],
+      ["Comptes et espace d'administration", "Accounts and an admin area", "حسابات ولوحة إدارة"],
+      ["Application Android (APK) ou logiciel Windows (EXE)", "Android app (APK) or Windows software (EXE)", "تطبيق أندرويد (APK) أو برنامج ويندوز (EXE)"],
+      ["Notifications et statistiques", "Notifications and statistics", "إشعارات وإحصائيات"],
+
+      // Formulaire
+      ["Écrivez-moi", "Write to me", "راسلوني"],
+      ["Votre nom", "Your name", "اسمكم"],
+      ["E-mail ou téléphone", "Email or phone", "البريد الإلكتروني أو الهاتف"],
+      ["Votre message", "Your message", "رسالتكم"],
+      ["Envoyer", "Send", "إرسال"],
+      ["Envoi…", "Sending…", "جارٍ الإرسال…"],
+      ["Message envoyé. Je vous réponds vite.", "Message sent. I'll reply soon.", "تم إرسال الرسالة. سأردّ عليكم قريبًا."],
+      ["Échec de l'envoi. Réessayez dans un instant.", "Sending failed. Please try again in a moment.", "فشل الإرسال. أعيدوا المحاولة بعد قليل."],
+      ["Échec de l'envoi. Vérifiez votre connexion.", "Sending failed. Check your connection.", "فشل الإرسال. تحققوا من اتصالكم بالإنترنت."],
+      ["Champs obligatoires manquants", "Required fields are missing", "هناك حقول إلزامية ناقصة"],
+      ["Champ trop long", "A field is too long", "أحد الحقول طويل جدًا"],
+      ["Message trop long", "Message too long", "الرسالة طويلة جدًا"],
+      ["Trop de messages, réessayez plus tard", "Too many messages, please try again later", "رسائل كثيرة جدًا، أعيدوا المحاولة لاحقًا"],
+      ["Origine refusée", "Request origin refused", "مصدر الطلب مرفوض"],
+      ["Erreur interne", "Internal error", "خطأ داخلي"],
+
+      // Mentions légales
+      ["Mentions légales et données", "Legal notice and data", "الإشعارات القانونية والبيانات"],
+      ["Éditeur : Brahim Laiche, entrepreneur individuel (EI)", "Publisher: Brahim Laiche, sole proprietor (EI)", "الناشر: براهيم لعيش، مقاول فردي (EI)"],
+      ["Directeur de la publication : Brahim Laiche", "Publication director: Brahim Laiche", "مدير النشر: براهيم لعيش"],
+      ["Hébergeur : GitHub, Inc., 88 Colin P Kelly Jr St, San Francisco, CA 94107, États-Unis, +1 877 448 4820", "Host: GitHub, Inc., 88 Colin P Kelly Jr St, San Francisco, CA 94107, United States, +1 877 448 4820", "الاستضافة: GitHub, Inc., 88 Colin P Kelly Jr St, San Francisco, CA 94107، الولايات المتحدة، +1 877 448 4820"],
+      ["Formulaire : Cloudflare, Inc.", "Contact form: Cloudflare, Inc.", "نموذج المراسلة: Cloudflare, Inc."],
+      ["Le nom, le contact et le message envoyés servent uniquement à vous répondre. Une empreinte de l'adresse IP limite les abus. Pour les consulter ou les supprimer, écrivez à l'adresse ci-dessus.", "The name, contact and message you send are used only to reply to you. A fingerprint of the IP address limits abuse. To view or delete them, write to the address above.", "الاسم ووسيلة التواصل والرسالة التي ترسلونها تُستعمل فقط للرد عليكم. وتُستعمل بصمة عنوان IP للحد من الإساءة. للاطلاع عليها أو حذفها، راسلوا العنوان أعلاه."],
+
+      // Messages préremplis et partage
+      ["Bonjour, je viens de votre site.", "Hello, I found you through your website.", "مرحبًا، وصلتُ إليكم عبر موقعكم."],
+      ["Brahim Laiche, développeur d'applications, de sites et de logiciels.", "Brahim Laiche, developer of applications, websites and software.", "براهيم لعيش، مطوّر تطبيقات ومواقع وبرمجيات."]
+    ];
+
+    // Textes avec une partie variable (nom d'une réalisation, etc.)
+    const MOTIFS = [
+      [/^Voir (.+)$/, "View $1", "عرض $1"],
+      [/^Écran de (.+)$/, "Screen of $1", "شاشة $1"]
+    ];
+    // Lignes « Étiquette : valeur » des mentions légales
+    const ETIQUETTES = [
+      ["Adresse : ", "Address: ", "العنوان: "],
+      ["SIRET : ", "SIRET: ", "رقم SIRET: "],
+      ["E-mail : ", "Email: ", "البريد الإلكتروني: "],
+      ["Téléphone : ", "Phone: ", "الهاتف: "]
+    ];
+    const META = {
+      en: {
+        titre: "Brahim Laiche · Custom applications, websites and software",
+        description: "Independent developer: custom mobile applications, websites and software for shopkeepers, entrepreneurs, start-ups and developers."
+      },
+      ar: {
+        titre: "براهيم لعيش · تطبيقات ومواقع وبرمجيات حسب الطلب",
+        description: "مطوّر مستقل: تطبيقات جوال ومواقع وبرمجيات حسب الطلب للتجار ورواد الأعمال والشركات الناشئة والمطوّرين."
+      }
+    };
+    const LANGUES = {
+      fr: { nom: "Français", court: "FR" },
+      en: { nom: "English", court: "EN" },
+      ar: { nom: "العربية", court: "ع" }
+    };
+
+    const COLONNE = { en: 1, ar: 2 };
+    const DICTIONNAIRE = {};
+    function normaliser(texte) {
+      return texte.replace(/\s+/g, " ").trim();
+    }
+    TEXTES.forEach(ligne => {
+      DICTIONNAIRE[normaliser(ligne[0])] = ligne;
+    });
+    const TITRE_FR = document.title;
+    const DESCRIPTION_FR = (document.querySelector('meta[name="description"]') || {}).content || "";
+    let langueSite = "fr";
+
+    // Traduit une ligne (sans retour à la ligne) ; renvoie la ligne d'origine si rien ne correspond
+    function traduireLigne(ligne, l) {
+      const cle = normaliser(ligne);
+      if (!cle) return ligne;
+      const colonne = COLONNE[l];
+      const trouve = DICTIONNAIRE[cle];
+      if (trouve) return trouve[colonne];
+
+      // Prix : « 1 190 € » → « €1,190 »
+      const prix = cle.match(/^(\d[\d\s  ]*) €$/);
+      if (prix) {
+        if (l === "en") return "€" + prix[1].replace(/[\s  ]+/g, ",");
+        return cle;
+      }
+      for (const motif of MOTIFS) {
+        if (motif[0].test(cle)) return cle.replace(motif[0], motif[colonne]);
+      }
+      for (const etiquette of ETIQUETTES) {
+        if (cle.startsWith(etiquette[0])) return etiquette[colonne] + cle.slice(etiquette[0].length);
+      }
+      // « Karim · Gérant de supérette » : chaque morceau est traduit séparément
+      if (cle.includes(" · ")) {
+        const morceaux = cle.split(" · ");
+        const traduits = morceaux.map(m => traduireLigne(m, l));
+        if (traduits.some((m, i) => m !== morceaux[i])) return traduits.join(" · ");
+      }
+      return ligne;
+    }
+
+    // Traduit un texte complet en gardant les espaces du début et de la fin
+    function traduireTexte(texte, l = langueSite) {
+      if (l === "fr" || typeof texte !== "string" || !texte) return texte;
+      if (texte.length > 600 && !texte.includes("\n")) return texte;
+      const cadre = texte.match(/^(\s*)([\s\S]*?)(\s*)$/);
+      if (!cadre[2]) return texte;
+      const sortie = cadre[2].split("\n").map(ligne => {
+        const nue = ligne.trim();
+        if (!nue) return ligne;
+        const t = traduireLigne(nue, l);
+        return t === nue ? ligne : t;
+      }).join("\n");
+      return sortie === cadre[2] ? texte : cadre[1] + sortie + cadre[3];
+    }
+
+    // Messages préremplis dans le formulaire, dans la langue du visiteur
+    const ARTICLES_DEMANDE = {
+      fr: { app: "une application", site: "un site", logiciel: "un logiciel" },
+      en: { app: "an app", site: "a website", logiciel: "a software" },
+      ar: { app: "تطبيق", site: "موقع", logiciel: "برنامج" }
+    };
+    function phraseDemande(categorie, nom) {
+      const article = ARTICLES_DEMANDE[langueSite][categorie] || ARTICLES_DEMANDE[langueSite].app;
+      if (langueSite === "en") return `Hello, I would like ${article} like ${nom}.`;
+      if (langueSite === "ar") return `مرحبًا، أودّ الحصول على ${article} مثل ${nom}.`;
+      return `Bonjour, je voudrais ${article} comme ${nom}.`;
+    }
+    function phraseDevis(nom) {
+      const nomTraduit = traduireTexte(nom);
+      if (langueSite === "en") return `Hello, I would like a quote for: ${nomTraduit}.`;
+      if (langueSite === "ar") return `مرحبًا، أودّ الحصول على عرض سعر لـ: ${nomTraduit}.`;
+      return `Bonjour, je voudrais un devis pour : ${nomTraduit}.`;
+    }
+    // Vrai si le champ est vide ou contient encore un de nos messages automatiques
+    function demandeAuto(valeur) {
+      return !valeur || /^(Bonjour, je voudrais |Hello, I would like |مرحبًا، أودّ )/.test(valeur);
+    }
+
+    // ----- Traduction automatique de la page -----
+    const ATTRIBUTS = ["aria-label", "title", "placeholder", "alt"];
+    const SELECTEUR_ATTRIBUTS = ATTRIBUTS.map(a => "[" + a + "]").join(",");
+    const ZONES_PRIVEES = ".admin, #modale-retour";
+
+    function zonePrivee(element) {
+      if (!element || !element.closest) return false;
+      if (/^(SCRIPT|STYLE|TEXTAREA|INPUT|NOSCRIPT)$/.test(element.tagName)) return true;
+      return !!element.closest(ZONES_PRIVEES);
+    }
+    function traduireNoeud(noeud) {
+      const fr = noeud.__tr !== undefined && noeud.nodeValue === noeud.__tr ? noeud.__fr : noeud.nodeValue;
+      noeud.__fr = fr;
+      const sortie = traduireTexte(fr);
+      if (sortie !== noeud.nodeValue) noeud.nodeValue = sortie;
+      noeud.__tr = sortie;
+    }
+    function traduireAttribut(element, nom) {
+      const actuel = element.getAttribute(nom);
+      if (actuel === null) return;
+      element.__attributs = element.__attributs || {};
+      const memoire = element.__attributs[nom];
+      const fr = memoire && memoire.tr === actuel ? memoire.fr : actuel;
+      const sortie = traduireTexte(fr);
+      if (sortie !== actuel) element.setAttribute(nom, sortie);
+      element.__attributs[nom] = { fr, tr: sortie };
+    }
+    function traduireArbre(racine) {
+      if (racine.nodeType === 3) {
+        if (racine.nodeValue.trim() && !zonePrivee(racine.parentElement)) traduireNoeud(racine);
+        return;
+      }
+      if (racine.nodeType !== 1 && racine.nodeType !== 9) return;
+      const depart = racine.nodeType === 9 ? racine.body : racine;
+      if (zonePrivee(depart)) return;
+      const marche = document.createTreeWalker(depart, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+        acceptNode(n) {
+          if (n.nodeType === 1) return zonePrivee(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+          return n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+        }
+      });
+      const noeuds = [];
+      while (marche.nextNode()) noeuds.push(marche.currentNode);
+      noeuds.forEach(traduireNoeud);
+      const elements = [depart, ...depart.querySelectorAll(SELECTEUR_ATTRIBUTS)];
+      elements.forEach(el => {
+        if (el !== depart && zonePrivee(el)) return;
+        ATTRIBUTS.forEach(a => {
+          if (el.hasAttribute && el.hasAttribute(a)) traduireAttribut(el, a);
+        });
+      });
+    }
+
+    // Tout ce que le site ajoute ou modifie ensuite est traduit au passage
+    const observateurLangue = new MutationObserver(mutations => {
+      if (langueSite === "fr") return;
+      mutations.forEach(m => {
+        if (m.type === "childList") {
+          m.addedNodes.forEach(n => traduireArbre(n));
+        } else if (m.type === "characterData") {
+          if (m.target.nodeValue.trim() && !zonePrivee(m.target.parentElement)) traduireNoeud(m.target);
+        } else if (m.type === "attributes") {
+          if (!zonePrivee(m.target)) traduireAttribut(m.target, m.attributeName);
+        }
+      });
+    });
+    observateurLangue.observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ATTRIBUTS
+    });
+
+    // Le partage et WhatsApp envoient leur texte dans la langue choisie
+    if (navigator.share) {
+      const partagerOrigine = navigator.share.bind(navigator);
+      navigator.share = donnees => partagerOrigine({
+        ...donnees,
+        text: donnees && donnees.text ? traduireTexte(donnees.text) : undefined
+      });
+    }
+    const ouvrirOrigine = window.open.bind(window);
+    window.open = (adresse, ...suite) => {
+      try {
+        if (typeof adresse === "string" && adresse.includes("wa.me/")) {
+          const url = new URL(adresse);
+          const texte = url.searchParams.get("text");
+          if (texte) {
+            url.searchParams.set("text", traduireTexte(texte));
+            adresse = url.toString();
+          }
+        }
+      } catch {
+        // adresse inattendue : on la laisse telle quelle
+      }
+      return ouvrirOrigine(adresse, ...suite);
+    };
+
+    // ----- Choix de la langue -----
+    function langueDuVisiteur() {
+      try {
+        const demandee = new URLSearchParams(location.search).get("lang");
+        if (LANGUES[demandee]) return demandee;
+      } catch {}
+      try {
+        const gardee = localStorage.getItem("lbdev_lang");
+        if (LANGUES[gardee]) return gardee;
+      } catch {}
+      const navigateur = (navigator.language || "fr").slice(0, 2).toLowerCase();
+      return LANGUES[navigateur] ? navigateur : "fr";
+    }
+    let majBoutonLangue = () => {};
+
+    function changerLangue(l, garder = true) {
+      if (!LANGUES[l]) return;
+      langueSite = l;
+      if (garder) {
+        try {
+          localStorage.setItem("lbdev_lang", l);
+        } catch {}
+      }
+      const racine = document.documentElement;
+      racine.lang = l;
+      racine.dir = l === "ar" ? "rtl" : "ltr";
+      document.title = l === "fr" ? TITRE_FR : META[l].titre;
+      const description = document.querySelector('meta[name="description"]');
+      if (description) description.content = l === "fr" ? DESCRIPTION_FR : META[l].description;
+      traduireArbre(document);
+      if (WHATSAPP) {
+        document.getElementById("whatsapp").href = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(traduireTexte("Bonjour, je viens de votre site."));
+      }
+      majBoutonLangue();
+    }
+
+    // Bouton rond à côté de « partager » : un petit menu FR / EN / AR
+    (function () {
+      const li = document.createElement("li");
+      li.className = "langue";
+      const bouton = document.createElement("button");
+      bouton.type = "button";
+      bouton.className = "compte-partage compte-langue";
+      bouton.setAttribute("aria-label", "Langue");
+      bouton.title = "Langue";
+      bouton.setAttribute("aria-haspopup", "true");
+      bouton.setAttribute("aria-expanded", "false");
+      bouton.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9S14.6 18.4 12 21c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/></svg><span class="langue-code" aria-hidden="true"></span>`;
+
+      const menu = document.createElement("ul");
+      menu.className = "langue-menu";
+      menu.hidden = true;
+      Object.keys(LANGUES).forEach(l => {
+        const ligne = document.createElement("li");
+        const choix = document.createElement("button");
+        choix.type = "button";
+        choix.lang = l;
+        choix.dataset.langue = l;
+        choix.setAttribute("role", "menuitemradio");
+        choix.textContent = LANGUES[l].nom;
+        choix.onclick = () => {
+          fermer();
+          changerLangue(l);
+          bouton.focus();
+        };
+        ligne.appendChild(choix);
+        menu.appendChild(ligne);
+      });
+
+      function fermer() {
+        menu.hidden = true;
+        bouton.setAttribute("aria-expanded", "false");
+      }
+      function ouvrir() {
+        menu.hidden = false;
+        menu.classList.remove("langue-menu-fin");
+        const r = menu.getBoundingClientRect();
+        if (r.right > innerWidth - 8 || r.left < 8) menu.classList.add("langue-menu-fin");
+        bouton.setAttribute("aria-expanded", "true");
+        const actif = menu.querySelector('[aria-checked="true"]');
+        if (actif) actif.focus();
+      }
+      bouton.onclick = () => (menu.hidden ? ouvrir() : fermer());
+      document.addEventListener("click", e => {
+        if (!menu.hidden && !li.contains(e.target)) fermer();
+      });
+      li.addEventListener("keydown", e => {
+        if (e.key === "Escape" && !menu.hidden) {
+          e.stopPropagation();
+          fermer();
+          bouton.focus();
+        }
+      });
+
+      majBoutonLangue = () => {
+        bouton.querySelector(".langue-code").textContent = LANGUES[langueSite].court;
+        menu.querySelectorAll("button").forEach(b => {
+          b.setAttribute("aria-checked", String(b.dataset.langue === langueSite));
+        });
+      };
+      li.append(bouton, menu);
+      listeComptes.appendChild(li);
+    })();
+
+    // Langue du visiteur dès l'ouverture de la page
+    changerLangue(langueDuVisiteur(), false);
     const fiche = document.getElementById("fiche");
     let apresFermeture = null;
     function terminerFermeture() {
