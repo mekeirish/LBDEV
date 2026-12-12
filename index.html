@@ -947,7 +947,7 @@
     .retour-case { display: flex; align-items: center; gap: 12px; font-weight: 500; }
     .retour-case input { flex: none; width: 22px; height: 22px; padding: 0; accent-color: var(--accent); }
     .retour-supprimer { border-color: #6b3a3a; background: #2a1a1c; color: #f0a0a0; }
-    .admin-details-champ { min-height: 190px; }
+    .admin-details-champ { min-height: 260px; }
     @media (max-width: 959px) {
       .page { padding-top: 20px; }
       .marque { display: none; }
@@ -1432,7 +1432,7 @@ const MENTIONS = {
       return n;
     }
     function versListe(liste) {
-      return liste.map((a, i) => ({ n: numeroDe(a, i), nom: a.nom, texte: a.texte, details: a.details || "", cat: a.cat || "app" }));
+      return liste.map((a, i) => ({ n: numeroDe(a, i), nom: a.nom, texte: a.texte, details: a.details, cat: a.cat || "app" }));
     }
     function afficherApplis(liste) {
       listeApplis.replaceChildren();
@@ -1442,7 +1442,7 @@ const MENTIONS = {
         liste.forEach((a, i) => {
           if (!a.nom) return; // nom vide = réalisation masquée
           if ((a.cat || "app") !== categorie.cle) return;
-          elements.push({ nom: a.nom, texte: a.texte, details: a.details || "", numero: numeroDe(a, i), categorie, slug: slugifier(a.nom) });
+          elements.push({ nom: a.nom, texte: a.texte, details: a.details, aDetails: !!(a.aDetails || a.details), numero: numeroDe(a, i), categorie, slug: slugifier(a.nom) });
         });
         if (elements.length) listeApplis.appendChild(creerRuban(categorie, elements));
       });
@@ -1565,7 +1565,7 @@ const MENTIONS = {
         applisActuelles.forEach((a, i) => {
           if (!a.nom) return;
           if ((a.cat || "app") !== categorie.cle) return;
-          elements.push({ nom: a.nom, texte: a.texte, details: a.details || "", numero: numeroDe(a, i), categorie, slug: slugifier(a.nom) });
+          elements.push({ nom: a.nom, texte: a.texte, details: a.details, aDetails: !!(a.aDetails || a.details), numero: numeroDe(a, i), categorie, slug: slugifier(a.nom) });
         });
       });
       return elements;
@@ -1602,6 +1602,24 @@ const MENTIONS = {
       } finally {
         ficheEnChangement = false;
       }
+    }
+    // Textes de détails : téléchargés à la demande, puis gardés en mémoire
+    const cacheDetails = new Map();
+    function chargerDetails(e) {
+      // Côté privé, la liste complète contient déjà le texte
+      if (typeof e.details === "string" && e.details) return Promise.resolve(e.details);
+      if (!cacheDetails.has(e.numero)) {
+        const promesse = fetch(`${WORKER_URL}/details/${e.numero}`)
+          .then(reponse => {
+            if (!reponse.ok) throw new Error("Erreur " + reponse.status);
+            return reponse.json();
+          })
+          .then(resultat => resultat.details || "");
+        // En cas d'échec on n'enregistre rien : le prochain clic réessaie
+        promesse.catch(() => cacheDetails.delete(e.numero));
+        cacheDetails.set(e.numero, promesse);
+      }
+      return cacheDetails.get(e.numero);
     }
     // Modale « Détails » : explique le produit (texte saisi dans le côté privé)
     let etatDetails = 0; // 0 fermée, 1 ouverte, 2 fermée et retour d'historique en cours
@@ -1664,12 +1682,28 @@ const MENTIONS = {
         });
       }
 
+      const corps = document.getElementById("details-corps");
       document.getElementById("details-titre").textContent = e.nom;
-      document.getElementById("details-corps").replaceChildren(contenuDetails(e.details));
+      const attente = document.createElement("p");
+      attente.textContent = "Chargement…";
+      corps.replaceChildren(attente);
       boite.scrollTop = 0;
       boite.showModal();
       history.pushState({ details: true }, "");
       etatDetails = 1;
+
+      chargerDetails(e).then(texte => {
+        // Fenêtre fermée ou autre fiche entre-temps : on ne touche à rien
+        if (!boite.open || document.getElementById("details-titre").textContent !== e.nom) return;
+        if (texte.trim()) {
+          corps.replaceChildren(contenuDetails(texte));
+        } else {
+          attente.textContent = "Aucun détail pour le moment.";
+        }
+      }).catch(() => {
+        if (!boite.open || document.getElementById("details-titre").textContent !== e.nom) return;
+        attente.textContent = "Impossible de charger les détails. Vérifiez votre connexion puis réessayez.";
+      });
     }
     function ouvrirFiche(e) {
       const large = e.categorie.cle !== "app";
@@ -1732,8 +1766,10 @@ const MENTIONS = {
         actions.appendChild(boutonDetails);
       }
       const boutonDetails = document.getElementById("fiche-details");
-      boutonDetails.hidden = !(e.details && e.details.trim());
+      boutonDetails.hidden = !e.aDetails;
       boutonDetails.onclick = () => ouvrirDetails(e);
+      // Le texte se télécharge en arrière-plan : il est déjà là au clic
+      if (e.aDetails) chargerDetails(e).catch(() => {});
 
       fiche.classList.toggle("fiche-large", large);
       if (dejaOuverte) {
@@ -1787,7 +1823,7 @@ const MENTIONS = {
       const categorie = CATEGORIES.find(c => c.cle === (a.cat || "app")) || CATEGORIES[0];
       // Le retour du téléphone, depuis la fiche, ramène au site et non à la page d'avant
       history.replaceState(null, "", location.pathname + location.search);
-      ouvrirFiche({ nom: a.nom, texte: a.texte, details: a.details || "", numero: numeroDe(a, index), categorie, slug: cle });
+      ouvrirFiche({ nom: a.nom, texte: a.texte, details: a.details, aDetails: !!(a.aDetails || a.details), numero: numeroDe(a, index), categorie, slug: cle });
     }
     // Glisser à gauche / à droite dans une fiche : réalisation suivante / précédente
     (function () {
@@ -2053,12 +2089,22 @@ const MENTIONS = {
     }
     // Champ « Détails » dans l'éditeur de réalisation, juste avant la capture d'écran
     (function () {
+      const LIMITE = 6000;
       const avant = document.getElementById("admin-champ-image").closest("label");
       const champ = document.createElement("label");
       champ.innerHTML = `Détails (affichés par le bouton « Détails »)
-        <textarea id="admin-champ-details" class="admin-details-champ" maxlength="1500" placeholder="Expliquez le produit : à quoi il sert, pour qui, ce qu'il apporte."></textarea>
+        <textarea id="admin-champ-details" class="admin-details-champ" maxlength="${LIMITE}" placeholder="Expliquez le produit : à quoi il sert, pour qui, ce qu'il apporte."></textarea>
+        <small class="admin-date" id="admin-details-compteur"></small>
         <small class="admin-date">Une ligne vide sépare les paragraphes. Une ligne commençant par « - » devient une puce, « ## » un sous-titre. Vide = pas de bouton Détails.</small>`;
       avant.before(champ);
+
+      const texte = document.getElementById("admin-champ-details");
+      const compteur = document.getElementById("admin-details-compteur");
+      const majCompteur = () => { compteur.textContent = `${texte.value.length} / ${LIMITE}`; };
+      texte.addEventListener("input", majCompteur);
+      // Le champ est rempli par programme à l'ouverture de l'éditeur : on suit aussi ce changement
+      new MutationObserver(majCompteur).observe(document.getElementById("admin-vue-edition"), { attributes: true, attributeFilter: ["hidden"] });
+      majCompteur();
     })();
     /* ========== PRIVÉ : RETOURS CLIENTS ========== */
 
@@ -2312,7 +2358,16 @@ const MENTIONS = {
     });
     async function chargerApplis() {
       try {
-        const reponse = await fetch(WORKER_URL + "/applis");
+        // Connecté au côté privé : liste complète (avec les détails), jamais mise en cache
+        let jeton = "";
+        try {
+          jeton = localStorage.getItem("lbdev_token") || "";
+        } catch {
+          jeton = "";
+        }
+        const reponse = await fetch(WORKER_URL + "/applis", jeton
+          ? { headers: { Authorization: "Bearer " + jeton }, cache: "no-store" }
+          : undefined);
         if (!reponse.ok) return false;
         const resultat = await reponse.json();
         if (resultat.applis) {
@@ -2926,6 +2981,7 @@ const MENTIONS = {
       try {
         const resultat = await appelAdmin("/applis", "PUT", { applis: liste });
         applisActuelles = resultat.applis;
+        cacheDetails.clear();
         afficherApplis(applisActuelles);
         fermerEditeur();
         etatApplis.textContent = nom ? "Enregistré. Le site est à jour." : "Enregistré. Cette réalisation est masquée.";
