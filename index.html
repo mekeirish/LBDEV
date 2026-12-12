@@ -996,6 +996,27 @@
     }
     .details-corps li > ul, .details-corps li > ol { margin-top: 7px; }
     .details-corps li > ul > li::before { content: "\2022"; font-size: 1.1em; }
+    /* Retours clients longs : aperçu + « Lire la suite » */
+    .retour-texte {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 6;
+      line-clamp: 6;
+      overflow: hidden;
+    }
+    .retour-suite {
+      justify-self: start;
+      margin-top: -8px;
+      padding: 6px 0;
+      border: 0;
+      background: none;
+      color: var(--bleu);
+      font: 600 .85rem system-ui, sans-serif;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+    .retour-suite:hover { text-decoration: underline; }
+    .retour-suite[hidden] { display: none; }
     @media (max-width: 959px) {
       .page { padding-top: 20px; }
       .marque { display: none; }
@@ -2199,6 +2220,19 @@ const MENTIONS = {
           </figcaption>
         `;
         carte.querySelector(".retour-texte").textContent = t.texte;
+        // Texte long : aperçu de quelques lignes, lecture complète dans une fenêtre
+        const suite = document.createElement("button");
+        suite.type = "button";
+        suite.className = "retour-suite";
+        suite.textContent = "Lire la suite";
+        suite.hidden = true;
+        suite.onclick = () => ouvrirDetails({
+          nom: t.nom + (t.metier ? " · " + t.metier : ""),
+          numero: 0,
+          details: t.texte,
+          aDetails: true
+        });
+        carte.querySelector(".retour-texte").after(suite);
         carte.querySelector(".retour-initiale").textContent = t.nom.charAt(0).toUpperCase();
         carte.querySelector("strong").textContent = t.nom;
         carte.querySelector(".retour-qui span").textContent = t.metier || "";
@@ -2214,6 +2248,11 @@ const MENTIONS = {
       const fleches = section.querySelector(".ruban-fleches");
       const [precedent, suivant] = fleches.querySelectorAll("button");
       const majFleches = () => {
+        // « Lire la suite » seulement si le texte est vraiment coupé
+        piste.querySelectorAll(".retour").forEach(carte => {
+          const texte = carte.querySelector(".retour-texte");
+          carte.querySelector(".retour-suite").hidden = texte.scrollHeight <= texte.clientHeight + 1;
+        });
         const max = piste.scrollWidth - piste.clientWidth;
         fleches.hidden = max <= 4;
         precedent.disabled = piste.scrollLeft <= 4;
@@ -2298,7 +2337,7 @@ const MENTIONS = {
               <input id="retour-metier" maxlength="60" autocomplete="off" placeholder="Ex. Gérant de supérette">
             </label>
             <label>Message
-              <textarea id="retour-texte" maxlength="400" rows="5" required></textarea>
+              <textarea id="retour-texte" maxlength="1200" rows="7" required></textarea>
               <small class="admin-date" id="retour-compteur"></small>
             </label>
             <label class="retour-case">
@@ -2318,7 +2357,7 @@ const MENTIONS = {
       const champTexte = document.getElementById("retour-texte");
       const boutonSupprimer = document.getElementById("retour-supprimer");
       const compter = () => {
-        document.getElementById("retour-compteur").textContent = `${champTexte.value.length} / 400`;
+        document.getElementById("retour-compteur").textContent = `${champTexte.value.length} / 1200`;
       };
       champTexte.addEventListener("input", compter);
 
