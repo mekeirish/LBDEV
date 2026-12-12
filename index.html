@@ -869,6 +869,85 @@
       user-select: none !important;
       -webkit-touch-callout: none !important;
     }
+    /* ---------- Bouton Détails dans la fiche ---------- */
+    .fiche-contenu .fiche-actions { display: flex; gap: 10px; margin-top: 14px; }
+    .fiche-contenu .fiche-actions [hidden] { display: none; }
+    .fiche-contenu .fiche-actions .lien { flex: 1; margin-top: 0; min-width: 0; }
+    .fiche-details {
+      flex: 0 0 auto;
+      min-height: 48px;
+      padding: 0 18px;
+      border: 1px solid var(--trait);
+      border-radius: 16px;
+      background: var(--panneau);
+      color: var(--encre);
+      font: 600 .95rem system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .fiche-details:hover { border-color: var(--bleu-bord); }
+
+    /* ---------- Fenêtres modales (détails, retours clients) ---------- */
+    .modale {
+      width: min(100% - 32px, 520px);
+      max-width: none;
+      max-height: calc(100dvh - 32px);
+      margin: auto;
+      padding: 0;
+      border: 1px solid var(--trait);
+      border-radius: 28px;
+      background: var(--panneau);
+      color: var(--encre);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .modale::backdrop { background: rgba(6, 8, 12, .8); }
+    .modale-contenu { position: relative; display: grid; gap: 14px; padding: 22px 18px 22px; }
+    .modale-contenu > h3 { padding-right: 56px; font-size: 1.25rem; letter-spacing: -.01em; line-height: 1.25; }
+    .modale form { max-width: none; padding: 0; border: 0; border-radius: 0; background: none; }
+    @media (prefers-reduced-motion: no-preference) {
+      .modale[open] { animation: fiche-entree .22s ease-out; }
+    }
+    .details-corps { display: grid; gap: 12px; color: var(--encre); font-size: .97rem; line-height: 1.65; }
+    .details-corps h4 { margin-top: 6px; font-size: .78rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+    .details-corps p { color: var(--encre); margin: 0; }
+    .details-corps ul { display: grid; gap: 7px; list-style: none; }
+    .details-corps li { display: flex; gap: 10px; }
+    .details-corps li::before { content: "\2713"; flex: none; color: var(--accent); font-weight: 700; }
+    .details-pied { display: flex; }
+    .details-pied .envoyer { flex: 1; }
+
+    /* ---------- Côté privé : retours clients ---------- */
+    .admin-retours-corps { display: grid; gap: 10px; margin-top: 12px; }
+    .admin-retours-aide { padding: 10px 12px; border: 1px dashed var(--trait); border-radius: 14px; color: var(--gris); font-size: .85rem; }
+    .admin-retour-ligne { display: flex; align-items: stretch; gap: 8px; margin-bottom: 8px; }
+    .admin-retour-ligne .admin-rangee { flex: 1; min-width: 0; margin: 0; }
+    .admin-retour-rond {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      border: 1px solid var(--vert-bord);
+      border-radius: 50%;
+      background: var(--vert-fond);
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .admin-retour-ordre { display: grid; gap: 6px; }
+    .admin-retour-ordre button {
+      width: 38px;
+      border: 1px solid var(--trait);
+      border-radius: 10px;
+      background: var(--panneau);
+      color: var(--encre);
+      font-size: .8rem;
+      cursor: pointer;
+    }
+    .admin-retour-ordre button:disabled { opacity: .3; cursor: default; }
+    .retour-case { display: flex; align-items: center; gap: 12px; font-weight: 500; }
+    .retour-case input { flex: none; width: 22px; height: 22px; padding: 0; accent-color: var(--accent); }
+    .retour-supprimer { border-color: #6b3a3a; background: #2a1a1c; color: #f0a0a0; }
+    .admin-details-champ { min-height: 190px; }
     @media (max-width: 959px) {
       .page { padding-top: 20px; }
       .marque { display: none; }
@@ -1352,11 +1431,9 @@ const MENTIONS = {
       while (pris.has(n)) n++;
       return n;
     }
-    // Liste prête à envoyer au Worker, avec les numéros de fichier
     function versListe(liste) {
-      return liste.map((a, i) => ({ n: numeroDe(a, i), nom: a.nom, texte: a.texte, cat: a.cat || "app" }));
+      return liste.map((a, i) => ({ n: numeroDe(a, i), nom: a.nom, texte: a.texte, details: a.details || "", cat: a.cat || "app" }));
     }
-    // Le numéro de la réalisation donne ses fichiers : n°1 = appli1.jpg et appli1.mp4
     function afficherApplis(liste) {
       listeApplis.replaceChildren();
 
@@ -1365,7 +1442,7 @@ const MENTIONS = {
         liste.forEach((a, i) => {
           if (!a.nom) return; // nom vide = réalisation masquée
           if ((a.cat || "app") !== categorie.cle) return;
-          elements.push({ nom: a.nom, texte: a.texte, numero: numeroDe(a, i), categorie, slug: slugifier(a.nom) });
+          elements.push({ nom: a.nom, texte: a.texte, details: a.details || "", numero: numeroDe(a, i), categorie, slug: slugifier(a.nom) });
         });
         if (elements.length) listeApplis.appendChild(creerRuban(categorie, elements));
       });
@@ -1488,7 +1565,7 @@ const MENTIONS = {
         applisActuelles.forEach((a, i) => {
           if (!a.nom) return;
           if ((a.cat || "app") !== categorie.cle) return;
-          elements.push({ nom: a.nom, texte: a.texte, numero: numeroDe(a, i), categorie, slug: slugifier(a.nom) });
+          elements.push({ nom: a.nom, texte: a.texte, details: a.details || "", numero: numeroDe(a, i), categorie, slug: slugifier(a.nom) });
         });
       });
       return elements;
@@ -1525,6 +1602,74 @@ const MENTIONS = {
       } finally {
         ficheEnChangement = false;
       }
+    }
+    // Modale « Détails » : explique le produit (texte saisi dans le côté privé)
+    let etatDetails = 0; // 0 fermée, 1 ouverte, 2 fermée et retour d'historique en cours
+    function contenuDetails(texte) {
+      const fragment = document.createDocumentFragment();
+      let liste = null;
+      texte.replace(/\r/g, "").split("\n").forEach(brut => {
+        const ligne = brut.trim();
+        const puce = /^[-•*]\s+(.*)$/.exec(ligne);
+        if (puce) {
+          if (!liste) {
+            liste = document.createElement("ul");
+            fragment.appendChild(liste);
+          }
+          const li = document.createElement("li");
+          li.textContent = puce[1];
+          liste.appendChild(li);
+          return;
+        }
+        liste = null;
+        if (!ligne) return;
+        const titre = /^#{1,3}\s+(.*)$/.exec(ligne);
+        const element = document.createElement(titre ? "h4" : "p");
+        element.textContent = titre ? titre[1] : ligne;
+        fragment.appendChild(element);
+      });
+      return fragment;
+    }
+    function ouvrirDetails(e) {
+      let boite = document.getElementById("details");
+      if (!boite) {
+        boite = document.createElement("dialog");
+        boite.className = "modale";
+        boite.id = "details";
+        boite.setAttribute("aria-labelledby", "details-titre");
+        boite.innerHTML = `
+          <div class="modale-contenu">
+            <button type="button" class="fiche-fermer" id="details-fermer" aria-label="Fermer">✕</button>
+            <h3 id="details-titre"></h3>
+            <div class="details-corps" id="details-corps"></div>
+            <div class="details-pied"><button type="button" class="envoyer" id="details-ok">Fermer</button></div>
+          </div>
+        `;
+        document.body.appendChild(boite);
+
+        document.getElementById("details-fermer").onclick = () => boite.close();
+        document.getElementById("details-ok").onclick = () => boite.close();
+        boite.addEventListener("click", clic => {
+          if (clic.target === boite) boite.close();
+        });
+        // Les flèches du clavier ne changent pas la fiche située derrière
+        boite.addEventListener("keydown", touche => {
+          if (touche.key === "ArrowLeft" || touche.key === "ArrowRight") touche.stopPropagation();
+        });
+        boite.addEventListener("close", () => {
+          if (etatDetails === 1) {
+            etatDetails = 2;
+            history.back();
+          }
+        });
+      }
+
+      document.getElementById("details-titre").textContent = e.nom;
+      document.getElementById("details-corps").replaceChildren(contenuDetails(e.details));
+      boite.scrollTop = 0;
+      boite.showModal();
+      history.pushState({ details: true }, "");
+      etatDetails = 1;
     }
     function ouvrirFiche(e) {
       const large = e.categorie.cle !== "app";
@@ -1571,6 +1716,25 @@ const MENTIONS = {
         fiche.close();
       };
 
+      // « Je veux la même » et « Détails » côte à côte (Détails masqué si rien n'est écrit)
+      let actions = document.getElementById("fiche-actions");
+      if (!actions) {
+        actions = document.createElement("div");
+        actions.id = "fiche-actions";
+        actions.className = "fiche-actions";
+        lien.before(actions);
+        actions.appendChild(lien);
+        const boutonDetails = document.createElement("button");
+        boutonDetails.type = "button";
+        boutonDetails.id = "fiche-details";
+        boutonDetails.className = "fiche-details";
+        boutonDetails.textContent = "Détails";
+        actions.appendChild(boutonDetails);
+      }
+      const boutonDetails = document.getElementById("fiche-details");
+      boutonDetails.hidden = !(e.details && e.details.trim());
+      boutonDetails.onclick = () => ouvrirDetails(e);
+
       fiche.classList.toggle("fiche-large", large);
       if (dejaOuverte) {
         // Même fiche ouverte : l'adresse change, sans ajouter d'étape à l'historique
@@ -1607,7 +1771,6 @@ const MENTIONS = {
     function allerAuFormulaire() {
       document.getElementById("formulaire").closest("section").scrollIntoView({ block: "start" });
     }
-    // Ouvre la fiche indiquée dans l'adresse, ex. …/LBDEV/#touristour
     function ouvrirDepuisLien() {
       let cle = "";
       try {
@@ -1624,7 +1787,7 @@ const MENTIONS = {
       const categorie = CATEGORIES.find(c => c.cle === (a.cat || "app")) || CATEGORIES[0];
       // Le retour du téléphone, depuis la fiche, ramène au site et non à la page d'avant
       history.replaceState(null, "", location.pathname + location.search);
-      ouvrirFiche({ nom: a.nom, texte: a.texte, numero: numeroDe(a, index), categorie, slug: cle });
+      ouvrirFiche({ nom: a.nom, texte: a.texte, details: a.details || "", numero: numeroDe(a, index), categorie, slug: cle });
     }
     // Glisser à gauche / à droite dans une fiche : réalisation suivante / précédente
     (function () {
@@ -1656,6 +1819,19 @@ const MENTIONS = {
         if (e.key === "ArrowLeft") changerFiche(-1);
       });
     })();
+    // Bouton retour du téléphone : ferme les détails, pas la fiche.
+    // Ce bloc est placé avant celui de la fiche pour passer le premier.
+    window.addEventListener("popstate", evenement => {
+      if (etatDetails === 2) {
+        etatDetails = 0;
+        evenement.stopImmediatePropagation();
+      } else if (etatDetails === 1) {
+        etatDetails = 0;
+        const boite = document.getElementById("details");
+        if (boite && boite.open) boite.close();
+        evenement.stopImmediatePropagation();
+      }
+    });
     // Petit bouton de partage du site, juste après « Envoyer un message »
     (function () {
       const li = document.createElement("li");
@@ -1723,66 +1899,6 @@ const MENTIONS = {
 
     (function () {
       const formulaireSection = document.getElementById("formulaire").closest("section");
-      const doux = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-      // ----- Ruban des retours clients -----
-      if (TEMOIGNAGES.length) {
-        const section = document.createElement("section");
-        section.className = "retours";
-        section.innerHTML = `
-          <div class="ruban">
-            <div class="ruban-tete">
-              <h2>Retours clients</h2>
-              <div class="ruban-fleches" hidden>
-                <button type="button" class="ruban-fleche" aria-label="Précédent">‹</button>
-                <button type="button" class="ruban-fleche" aria-label="Suivant">›</button>
-              </div>
-            </div>
-            <div class="ruban-piste"></div>
-          </div>
-        `;
-        const piste = section.querySelector(".ruban-piste");
-
-        TEMOIGNAGES.forEach(t => {
-          const carte = document.createElement("figure");
-          carte.className = "retour";
-          carte.innerHTML = `
-            <blockquote class="retour-texte"></blockquote>
-            <figcaption class="retour-pied">
-              <span class="retour-initiale"></span>
-              <span class="retour-qui"><strong></strong><span></span></span>
-            </figcaption>
-          `;
-          carte.querySelector(".retour-texte").textContent = t.texte;
-          carte.querySelector(".retour-initiale").textContent = t.nom.charAt(0).toUpperCase();
-          carte.querySelector("strong").textContent = t.nom;
-          carte.querySelector(".retour-qui span").textContent = t.metier;
-          if (t.fictif) {
-            const etiquette = document.createElement("span");
-            etiquette.className = "retour-exemple";
-            etiquette.textContent = "Exemple";
-            carte.querySelector(".retour-pied").appendChild(etiquette);
-          }
-          piste.appendChild(carte);
-        });
-
-        const fleches = section.querySelector(".ruban-fleches");
-        const [precedent, suivant] = fleches.querySelectorAll("button");
-        const majFleches = () => {
-          const max = piste.scrollWidth - piste.clientWidth;
-          fleches.hidden = max <= 4;
-          precedent.disabled = piste.scrollLeft <= 4;
-          suivant.disabled = piste.scrollLeft >= max - 4;
-          piste.classList.toggle("a-suite", piste.scrollLeft < max - 4);
-        };
-        const defiler = sens => piste.scrollBy({ left: sens * piste.clientWidth * 0.8, behavior: doux ? "smooth" : "auto" });
-        precedent.onclick = () => defiler(-1);
-        suivant.onclick = () => defiler(1);
-        piste.addEventListener("scroll", majFleches, { passive: true });
-        new ResizeObserver(majFleches).observe(piste);
-
-        formulaireSection.before(section);
-      }
 
       // ----- Tarifs -----
       if (TARIFS.length) {
@@ -1828,6 +1944,9 @@ const MENTIONS = {
 
         formulaireSection.before(section);
       }
+
+      // ----- Retours clients : exemples du code, remplacés par ceux du Worker -----
+      chargerRetours();
     })();
     // Neutralise ce que les modules ajoutés par Bmastercode ont de gênant pour les visiteurs
     (function () {
@@ -1851,6 +1970,317 @@ const MENTIONS = {
       document.addEventListener("contextmenu", e => {
         if (!e.target.closest || !e.target.closest(".photo, .admin")) e.stopImmediatePropagation();
       }, true);
+    })();
+    // Affiche (ou met à jour) le ruban des retours clients ; liste vide = ruban masqué
+    function afficherRetours(liste) {
+      let section = document.querySelector("section.retours");
+      if (!liste.length) {
+        if (section) section.remove();
+        return;
+      }
+      if (!section) {
+        section = document.createElement("section");
+        section.className = "retours";
+        const ancre = document.querySelector("section.tarifs") || document.getElementById("formulaire").closest("section");
+        ancre.before(section);
+      }
+      const doux = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      section.innerHTML = `
+        <div class="ruban">
+          <div class="ruban-tete">
+            <h2>Retours clients</h2>
+            <div class="ruban-fleches" hidden>
+              <button type="button" class="ruban-fleche" aria-label="Précédent">‹</button>
+              <button type="button" class="ruban-fleche" aria-label="Suivant">›</button>
+            </div>
+          </div>
+          <div class="ruban-piste"></div>
+        </div>
+      `;
+      const piste = section.querySelector(".ruban-piste");
+
+      liste.forEach(t => {
+        const carte = document.createElement("figure");
+        carte.className = "retour";
+        carte.innerHTML = `
+          <blockquote class="retour-texte"></blockquote>
+          <figcaption class="retour-pied">
+            <span class="retour-initiale"></span>
+            <span class="retour-qui"><strong></strong><span></span></span>
+          </figcaption>
+        `;
+        carte.querySelector(".retour-texte").textContent = t.texte;
+        carte.querySelector(".retour-initiale").textContent = t.nom.charAt(0).toUpperCase();
+        carte.querySelector("strong").textContent = t.nom;
+        carte.querySelector(".retour-qui span").textContent = t.metier || "";
+        if (t.fictif) {
+          const etiquette = document.createElement("span");
+          etiquette.className = "retour-exemple";
+          etiquette.textContent = "Exemple";
+          carte.querySelector(".retour-pied").appendChild(etiquette);
+        }
+        piste.appendChild(carte);
+      });
+
+      const fleches = section.querySelector(".ruban-fleches");
+      const [precedent, suivant] = fleches.querySelectorAll("button");
+      const majFleches = () => {
+        const max = piste.scrollWidth - piste.clientWidth;
+        fleches.hidden = max <= 4;
+        precedent.disabled = piste.scrollLeft <= 4;
+        suivant.disabled = piste.scrollLeft >= max - 4;
+        piste.classList.toggle("a-suite", piste.scrollLeft < max - 4);
+      };
+      const defiler = sens => piste.scrollBy({ left: sens * piste.clientWidth * 0.8, behavior: doux ? "smooth" : "auto" });
+      precedent.onclick = () => defiler(-1);
+      suivant.onclick = () => defiler(1);
+      piste.addEventListener("scroll", majFleches, { passive: true });
+      new ResizeObserver(majFleches).observe(piste);
+    }
+    // Les retours enregistrés dans le Worker remplacent les exemples du code
+    async function chargerRetours() {
+      let liste = TEMOIGNAGES;
+      try {
+        const reponse = await fetch(WORKER_URL + "/retours");
+        if (reponse.ok) {
+          const resultat = await reponse.json();
+          if (Array.isArray(resultat.retours)) liste = resultat.retours;
+        }
+      } catch {
+        liste = TEMOIGNAGES;
+      }
+      afficherRetours(liste);
+    }
+    // Champ « Détails » dans l'éditeur de réalisation, juste avant la capture d'écran
+    (function () {
+      const avant = document.getElementById("admin-champ-image").closest("label");
+      const champ = document.createElement("label");
+      champ.innerHTML = `Détails (affichés par le bouton « Détails »)
+        <textarea id="admin-champ-details" class="admin-details-champ" maxlength="1500" placeholder="Expliquez le produit : à quoi il sert, pour qui, ce qu'il apporte."></textarea>
+        <small class="admin-date">Une ligne vide sépare les paragraphes. Une ligne commençant par « - » devient une puce, « ## » un sous-titre. Vide = pas de bouton Détails.</small>`;
+      avant.before(champ);
+    })();
+    /* ========== PRIVÉ : RETOURS CLIENTS ========== */
+
+    (function () {
+      const MAX = 20;
+      let liste = [];
+      let indexEdite = -1; // -1 = nouveau retour
+      let confirmation = 0;
+
+      const bloc = document.createElement("details");
+      bloc.className = "admin-applis";
+      bloc.id = "admin-retours";
+      bloc.hidden = true;
+      bloc.innerHTML = `
+        <summary class="admin-btn">Retours clients</summary>
+        <div class="admin-retours-corps">
+          <p class="admin-retours-aide" id="admin-retours-aide" hidden>Ce sont les exemples du site. Dès que vous enregistrez, ils sont remplacés par votre liste.</p>
+          <div id="admin-retours-liste"></div>
+          <button type="button" class="admin-btn admin-ajouter" id="admin-retours-ajouter">+ Ajouter un retour</button>
+          <p class="etat" id="admin-retours-etat" role="status"></p>
+        </div>
+      `;
+      document.getElementById("admin-applis").after(bloc);
+
+      const modale = document.createElement("dialog");
+      modale.className = "modale";
+      modale.id = "modale-retour";
+      modale.setAttribute("aria-labelledby", "retour-titre");
+      modale.innerHTML = `
+        <div class="modale-contenu">
+          <button type="button" class="fiche-fermer" id="retour-fermer" aria-label="Fermer">✕</button>
+          <h3 id="retour-titre"></h3>
+          <form id="retour-form">
+            <label>Nom
+              <input id="retour-nom" maxlength="40" required autocomplete="off">
+            </label>
+            <label>Profession
+              <input id="retour-metier" maxlength="60" autocomplete="off" placeholder="Ex. Gérant de supérette">
+            </label>
+            <label>Message
+              <textarea id="retour-texte" maxlength="400" rows="5" required></textarea>
+              <small class="admin-date" id="retour-compteur"></small>
+            </label>
+            <label class="retour-case">
+              <input type="checkbox" id="retour-fictif">
+              <span>Retour d'exemple (affiche l'étiquette « Exemple »)</span>
+            </label>
+            <button class="envoyer" type="submit">Enregistrer</button>
+            <button type="button" class="admin-btn retour-supprimer" id="retour-supprimer">Supprimer ce retour</button>
+            <p class="etat" id="retour-etat" role="status"></p>
+          </form>
+        </div>
+      `;
+      document.body.appendChild(modale);
+
+      const etatListe = document.getElementById("admin-retours-etat");
+      const etatModale = document.getElementById("retour-etat");
+      const champTexte = document.getElementById("retour-texte");
+      const boutonSupprimer = document.getElementById("retour-supprimer");
+      const compter = () => {
+        document.getElementById("retour-compteur").textContent = `${champTexte.value.length} / 400`;
+      };
+      champTexte.addEventListener("input", compter);
+
+      function afficherListe() {
+        document.getElementById("admin-retours-aide").hidden = !exemples;
+        const zone = document.getElementById("admin-retours-liste");
+        zone.replaceChildren();
+        if (!liste.length) {
+          const vide = document.createElement("p");
+          vide.className = "admin-retours-aide";
+          vide.textContent = "Aucun retour : la section est masquée sur le site.";
+          zone.appendChild(vide);
+        }
+        liste.forEach((r, i) => {
+          const ligne = document.createElement("div");
+          ligne.className = "admin-retour-ligne";
+          ligne.innerHTML = `
+            <button type="button" class="admin-rangee" data-index="${i}">
+              <span class="admin-retour-rond"></span>
+              <span class="admin-rangee-texte"><strong></strong><small></small></span>
+              <span class="admin-rangee-cat" hidden>Exemple</span>
+            </button>
+            <div class="admin-retour-ordre">
+              <button type="button" data-monter="${i}" aria-label="Monter" ${i === 0 ? "disabled" : ""}>▲</button>
+              <button type="button" data-descendre="${i}" aria-label="Descendre" ${i === liste.length - 1 ? "disabled" : ""}>▼</button>
+            </div>
+          `;
+          ligne.querySelector(".admin-retour-rond").textContent = r.nom.charAt(0).toUpperCase();
+          ligne.querySelector("strong").textContent = r.nom + (r.metier ? " · " + r.metier : "");
+          ligne.querySelector("small").textContent = r.texte;
+          ligne.querySelector(".admin-rangee-cat").hidden = !r.fictif;
+          zone.appendChild(ligne);
+        });
+        document.getElementById("admin-retours-ajouter").disabled = liste.length >= MAX;
+      }
+
+      async function enregistrer(nouvelle) {
+        const resultat = await appelAdmin("/retours", "PUT", { retours: nouvelle });
+        liste = resultat.retours;
+        exemples = false;
+        afficherRetours(liste);
+        afficherListe();
+      }
+
+      // Les retours enregistrés, ou à défaut les exemples du code
+      let exemples = false;
+      async function charger() {
+        etatListe.textContent = "Chargement…";
+        try {
+          const reponse = await fetch(WORKER_URL + "/retours");
+          const resultat = await reponse.json();
+          if (!reponse.ok) throw new Error();
+          exemples = !Array.isArray(resultat.retours);
+          liste = exemples ? TEMOIGNAGES.map(t => ({ ...t })) : resultat.retours;
+          etatListe.textContent = "";
+          afficherListe();
+        } catch {
+          etatListe.textContent = "Impossible de charger les retours.";
+        }
+      }
+      bloc.addEventListener("toggle", () => {
+        if (bloc.open) charger();
+      });
+
+      function ouvrirModale(index) {
+        indexEdite = index;
+        const r = liste[index] || { nom: "", metier: "", texte: "", fictif: false };
+        document.getElementById("retour-titre").textContent = index >= 0 ? "Modifier le retour" : "Nouveau retour client";
+        document.getElementById("retour-nom").value = r.nom;
+        document.getElementById("retour-metier").value = r.metier || "";
+        champTexte.value = r.texte;
+        document.getElementById("retour-fictif").checked = !!r.fictif;
+        boutonSupprimer.hidden = index < 0;
+        boutonSupprimer.textContent = "Supprimer ce retour";
+        confirmation = 0;
+        etatModale.textContent = "";
+        compter();
+        modale.showModal();
+        if (index < 0) document.getElementById("retour-nom").focus();
+      }
+
+      document.getElementById("admin-retours-ajouter").onclick = () => {
+        if (liste.length >= MAX) {
+          etatListe.textContent = MAX + " retours au maximum.";
+          return;
+        }
+        ouvrirModale(-1);
+      };
+      document.getElementById("admin-retours-liste").addEventListener("click", async e => {
+        const monter = e.target.closest("[data-monter]");
+        const descendre = e.target.closest("[data-descendre]");
+        const rangee = e.target.closest(".admin-rangee");
+        if (monter || descendre) {
+          const i = Number((monter || descendre).dataset.monter ?? (monter || descendre).dataset.descendre);
+          const j = monter ? i - 1 : i + 1;
+          if (j < 0 || j >= liste.length) return;
+          const nouvelle = liste.map(r => ({ ...r }));
+          [nouvelle[i], nouvelle[j]] = [nouvelle[j], nouvelle[i]];
+          etatListe.textContent = "Enregistrement…";
+          try {
+            await enregistrer(nouvelle);
+            etatListe.textContent = "Ordre enregistré.";
+          } catch (erreur) {
+            etatListe.textContent = erreur.message;
+          }
+        } else if (rangee) {
+          ouvrirModale(Number(rangee.dataset.index));
+        }
+      });
+
+      document.getElementById("retour-fermer").onclick = () => modale.close();
+      modale.addEventListener("click", e => {
+        if (e.target === modale) modale.close();
+      });
+
+      document.getElementById("retour-form").addEventListener("submit", async e => {
+        e.preventDefault();
+        const retour = {
+          nom: document.getElementById("retour-nom").value.trim(),
+          metier: document.getElementById("retour-metier").value.trim(),
+          texte: champTexte.value.trim(),
+          fictif: document.getElementById("retour-fictif").checked
+        };
+        if (!retour.nom || !retour.texte) {
+          etatModale.textContent = "Le nom et le message sont obligatoires.";
+          return;
+        }
+        const nouvelle = liste.map(r => ({ ...r }));
+        if (indexEdite >= 0) nouvelle[indexEdite] = retour;
+        else nouvelle.push(retour);
+
+        etatModale.textContent = "Enregistrement…";
+        try {
+          await enregistrer(nouvelle);
+          modale.close();
+          etatListe.textContent = "Enregistré. Le site est à jour.";
+        } catch (erreur) {
+          etatModale.textContent = erreur.message;
+        }
+      });
+
+      // Suppression en deux temps : un premier appui demande confirmation
+      boutonSupprimer.onclick = async () => {
+        if (!confirmation) {
+          confirmation = 1;
+          boutonSupprimer.textContent = "Confirmer la suppression";
+          setTimeout(() => {
+            confirmation = 0;
+            boutonSupprimer.textContent = "Supprimer ce retour";
+          }, 4000);
+          return;
+        }
+        etatModale.textContent = "Suppression…";
+        try {
+          await enregistrer(liste.filter((_, i) => i !== indexEdite));
+          modale.close();
+          etatListe.textContent = "Retour supprimé.";
+        } catch (erreur) {
+          etatModale.textContent = erreur.message;
+        }
+      };
     })();
     const fiche = document.getElementById("fiche");
     let apresFermeture = null;
@@ -2058,8 +2488,9 @@ const MENTIONS = {
       document.getElementById("admin-connexion").hidden = connecte;
       document.getElementById("admin-actualiser").hidden = !connecte;
       document.getElementById("admin-quitter").hidden = !connecte;
-      ["admin-reglages", "admin-stats", "admin-applis"].forEach(id => {
+      ["admin-reglages", "admin-stats", "admin-applis", "admin-retours"].forEach(id => {
         const bloc = document.getElementById(id);
+        if (!bloc) return;
         bloc.hidden = !connecte;
         if (!connecte) bloc.open = false;
       });
@@ -2243,10 +2674,10 @@ const MENTIONS = {
         lignes.replaceChildren(vide);
       }
     }
-    // Édition d'une seule réalisation à la fois
     function ouvrirEditeur(index) {
+      // Édition d'une seule réalisation à la fois
       indexEdite = index;
-      const a = applisActuelles[index] || { nom: "", texte: "", cat: "app" };
+      const a = applisActuelles[index] || { nom: "", texte: "", details: "", cat: "app" };
       const numero = applisActuelles[index] ? numeroDe(a, index) : premierNumeroLibre();
       numeroEdite = numero;
 
@@ -2254,6 +2685,7 @@ const MENTIONS = {
       document.getElementById("admin-edition-fichiers").textContent = `Réalisation ${numero} · appli${numero}.jpg · appli${numero}.mp4`;
       document.getElementById("admin-champ-nom").value = a.nom;
       document.getElementById("admin-champ-texte").value = a.texte;
+      document.getElementById("admin-champ-details").value = a.details || "";
       document.getElementById("admin-champ-cat").value = a.cat || "app";
 
       const image = document.getElementById("admin-champ-image");
@@ -2486,6 +2918,7 @@ const MENTIONS = {
         n: numeroEdite,
         nom,
         texte: document.getElementById("admin-champ-texte").value.trim(),
+        details: document.getElementById("admin-champ-details").value.trim(),
         cat: document.getElementById("admin-champ-cat").value
       };
 
