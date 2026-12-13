@@ -1091,6 +1091,38 @@
     /* Texte français dans une page arabe : il garde son sens de lecture */
     html[dir="rtl"] #fiche-texte, html[dir="rtl"] #fiche-nom, html[dir="rtl"] .retour-texte,
     html[dir="rtl"] .details-corps p { unicode-bidi: plaintext; text-align: start; }
+    /* ---------- Dispositions : tarifs alignés, signature centrée au-dessus du pied de page ---------- */
+    .tarif { position: relative; grid-template-rows: auto auto auto 1fr auto; }
+    /* L'étiquette « Recommandé » ne prend plus de place : elle chevauche le bord de la carte */
+    .tarif-etiquette {
+      position: absolute;
+      top: -11px;
+      inset-inline-start: 18px;
+      z-index: 1;
+      background: var(--fond);
+    }
+    .tarif button { align-self: end; }
+    .tarif ul { align-content: start; }
+    @media (min-width: 760px) {
+      /* Les trois cartes partagent les mêmes lignes : titres, prix, textes, listes et boutons au même niveau */
+      .tarifs-grille { row-gap: 0; }
+      @supports (grid-template-rows: subgrid) {
+        .tarif {
+          grid-row: span 5;
+          grid-template-rows: subgrid;
+          row-gap: 10px;
+        }
+      }
+    }
+
+    /* Signature : deux fois plus petite, centrée, juste au-dessus du pied de page */
+    .signature { width: 28px; margin: 48px auto 0; }
+    @media (min-width: 960px) {
+      .signature { width: 32px; margin-top: 56px; }
+    }
+    footer { text-align: center; }
+    .signature + footer { margin-top: 18px; }
+    .etat:empty { display: none; }
     @media (max-width: 959px) {
       .page { padding-top: 20px; }
       .marque { display: none; }
@@ -3007,6 +3039,21 @@ const MENTIONS = {
 
     // Langue du visiteur dès l'ouverture de la page
     changerLangue(langueDuVisiteur(), false);
+    // La signature se place juste au-dessus du pied de page (elle apparaît quand l'image est chargée)
+    (function () {
+      const placer = () => {
+        const signature = document.querySelector("figure.signature");
+        const pied = document.querySelector("footer");
+        if (!signature || !pied) return false;
+        if (signature.nextElementSibling !== pied) pied.before(signature);
+        return true;
+      };
+      if (placer()) return;
+      const veille = new MutationObserver(() => {
+        if (placer()) veille.disconnect();
+      });
+      veille.observe(document.querySelector("main"), { childList: true });
+    })();
     const fiche = document.getElementById("fiche");
     let apresFermeture = null;
     function terminerFermeture() {
