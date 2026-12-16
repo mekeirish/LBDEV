@@ -1091,6 +1091,18 @@
     /* Texte français dans une page arabe : il garde son sens de lecture */
     html[dir="rtl"] #fiche-texte, html[dir="rtl"] #fiche-nom, html[dir="rtl"] .retour-texte,
     html[dir="rtl"] .details-corps p { unicode-bidi: plaintext; text-align: start; }
+    /* ---------- Contact centré dans la colonne de droite, pied de page « LAICHE BRAHIM » ---------- */
+    main > section.contact {
+      width: 100%;
+      max-width: 520px;
+      margin-inline: auto;
+    }
+    main > section.contact form { max-width: none; }
+    footer {
+      font-size: .78rem;
+      font-weight: 600;
+      letter-spacing: .2em;
+    }
     /* ---------- Dispositions : tarifs alignés, signature centrée au-dessus du pied de page ---------- */
     .tarif { position: relative; grid-template-rows: auto auto auto 1fr auto; }
     /* L'étiquette « Recommandé » ne prend plus de place : elle chevauche le bord de la carte */
@@ -3039,6 +3051,20 @@ const MENTIONS = {
 
     // Langue du visiteur dès l'ouverture de la page
     changerLangue(langueDuVisiteur(), false);
+    // Le bloc « Écrivez-moi » se centre dans la colonne de droite ; le pied de page devient « LAICHE BRAHIM »
+    (function () {
+      const formulaire = document.getElementById("formulaire");
+      if (formulaire && formulaire.closest("section")) formulaire.closest("section").classList.add("contact");
+      const pied = document.querySelector("footer");
+      if (pied && pied.textContent.trim() !== "LAICHE BRAHIM") {
+        pied.textContent = "LAICHE BRAHIM";
+        // l'ancien repère de l'année reste présent (caché) pour ne pas casser le script qui le remplit
+        const annee = document.createElement("span");
+        annee.id = "annee";
+        annee.hidden = true;
+        pied.appendChild(annee);
+      }
+    })();
     // La signature se place juste au-dessus du pied de page (elle apparaît quand l'image est chargée)
     (function () {
       const placer = () => {
