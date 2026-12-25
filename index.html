@@ -3938,7 +3938,6 @@ const MENTIONS = {
       const echelle = cote / plusLong;
       return { largeur: pair(largeurSource * echelle), hauteur: pair(hauteurSource * echelle), fps, debit: Math.round(debit) };
     }
-    // Assemble les images encodées dans un MP4 (index au début : lecture immédiate)
     function ecrireMp4({ echantillons, avcC, largeur, hauteur, fps }) {
       const octetsDe = (...nombres) => Uint8Array.from(nombres);
       const u16 = n => octetsDe((n >>> 8) & 255, n & 255);
@@ -3963,6 +3962,20 @@ const MENTIONS = {
       const dureeMs = Math.round(nombre * 1000 / fps);
       const matrice = joindre([u32(0x10000), u32(0), u32(0), u32(0), u32(0x10000), u32(0), u32(0), u32(0), u32(0x40000000)]);
 
+      // Instant d'affichage de chaque image, en numéro d'image. Quand l'encodeur réordonne les images (images B),
+      // l'ordre d'affichage diffère de l'ordre de lecture : on le déclare avec une table de décalages (ctts)
+      const instantMin = Math.min(...echantillons.map(e => e.instant));
+      const decalages = echantillons.map((e, i) => Math.round((e.instant - instantMin) * fps / 1e6) - i);
+      const retard = Math.max(0, -Math.min(...decalages));
+      const reordonne = decalages.some(d => d !== 0) || retard > 0;
+      const decalagesCtts = [];
+      decalages.forEach(d => {
+        const valeur = (d + retard) * 1000;
+        const dernier = decalagesCtts[decalagesCtts.length - 1];
+        if (dernier && dernier.valeur === valeur) dernier.nombre++;
+        else decalagesCtts.push({ nombre: 1, valeur });
+      });
+
       const synchro = [];
       echantillons.forEach((e, i) => { if (e.cle) synchro.push(i + 1); });
       const tailleTotale = echantillons.reduce((s, e) => s + e.donnees.length, 0);
@@ -3971,6 +3984,9 @@ const MENTIONS = {
         boite("mvhd", entetePlein(), u32(0), u32(0), u32(1000), u32(dureeMs), u32(0x10000), u16(0x100), zeros(10), matrice, zeros(24), u32(2)),
         boite("trak",
           boite("tkhd", entetePlein(0, 3), u32(0), u32(0), u32(1), u32(0), u32(dureeMs), zeros(8), u16(0), u16(0), u16(0), u16(0), matrice, u32(largeur << 16), u32(hauteur << 16)),
+          reordonne
+            ? boite("edts", boite("elst", entetePlein(), u32(1), u32(dureeMs), u32(retard * 1000), u32(0x10000)))
+            : new Uint8Array(0),
           boite("mdia",
             boite("mdhd", entetePlein(), u32(0), u32(0), u32(echelleTemps), u32(nombre * 1000), u16(0x55c4), u16(0)),
             boite("hdlr", entetePlein(), u32(0), texte("vide"), zeros(12), texte("VideoHandler"), zeros(1)),
@@ -3983,6 +3999,9 @@ const MENTIONS = {
                     boite("avcC", avcC))),
                 boite("stts", entetePlein(), u32(1), u32(nombre), u32(1000)),
                 synchro.length < nombre ? boite("stss", entetePlein(), u32(synchro.length), ...synchro.map(u32)) : new Uint8Array(0),
+                reordonne
+                  ? boite("ctts", entetePlein(), u32(decalagesCtts.length), ...decalagesCtts.flatMap(d => [u32(d.nombre), u32(d.valeur)]))
+                  : new Uint8Array(0),
                 boite("stsc", entetePlein(), u32(1), u32(1), u32(nombre), u32(1)),
                 boite("stsz", entetePlein(), u32(0), u32(nombre), ...echantillons.map(e => u32(e.donnees.length))),
                 boite("stco", entetePlein(), u32(1), u32(decalage)))))));
@@ -3992,7 +4011,6 @@ const MENTIONS = {
       const moov = construireMoov(ftyp.length + tailleMoov + 8);
       return joindre([ftyp, moov, u32(8 + tailleTotale), texte("mdat"), ...echantillons.map(e => e.donnees)]);
     }
-    // Lit la vidéo image par image, la redimensionne et l'encode en H.264
     async function encoderImages(video, p, suivi) {
       const { largeur, hauteur, fps, config } = p;
       const duree = video.duration;
@@ -4102,13 +4120,9 @@ const MENTIONS = {
       }
 
       if (!avcC || !echantillons.length) throw new Error("Cet appareil n'a pas su encoder la vidéo.");
-      // Sans images B, l'ordre d'arrivée est l'ordre de lecture
-      for (let i = 1; i < echantillons.length; i++) {
-        if (echantillons[i].instant < echantillons[i - 1].instant) throw new Error("Encodeur incompatible (ordre des images).");
-      }
+      // Si l'encodeur réordonne les images (images B), ecrireMp4 le déclare dans le fichier
       return { echantillons, avcC };
     }
-    // N'importe quelle vidéo lisible par le navigateur devient un MP4 H.264 léger
     async function convertirVideo(fichier, suivi) {
       if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") {
         throw new Error("Conversion impossible sur ce navigateur. Utilisez Chrome, Edge, Brave ou Safari à jour.");
@@ -4140,33 +4154,44 @@ const MENTIONS = {
         for (let essai = 0; essai < 2; essai++) {
           const p = parametresVideo(video.videoWidth, video.videoHeight, duree, reduction);
 
-          // Le meilleur profil H.264 que l'appareil sait encoder
-          p.config = null;
-          for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.420028"]) {
-            const essaiConfig = {
-              codec, width: p.largeur, height: p.hauteur, bitrate: p.debit, framerate: p.fps,
-              latencyMode: "quality", bitrateMode: "variable", avc: { format: "avc" }
-            };
+          // On essaie d'abord la meilleure qualité, puis un mode plus simple et plus compatible si l'appareil échoue
+          let mp4 = null;
+          let derniereErreur = null;
+          for (const mode of ["quality", "realtime"]) {
             try {
-              const reponse = await VideoEncoder.isConfigSupported(essaiConfig);
-              if (reponse.supported) {
-                p.config = essaiConfig;
-                break;
+              p.config = null;
+              // Le meilleur profil H.264 que l'appareil sait encoder
+              for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.420028"]) {
+                const essaiConfig = {
+                  codec, width: p.largeur, height: p.hauteur, bitrate: p.debit, framerate: p.fps,
+                  latencyMode: mode, bitrateMode: "variable", avc: { format: "avc" }
+                };
+                try {
+                  const reponse = await VideoEncoder.isConfigSupported(essaiConfig);
+                  if (reponse.supported) {
+                    p.config = essaiConfig;
+                    break;
+                  }
+                } catch {
+                  // profil suivant
+                }
               }
-            } catch {
-              // profil suivant
+              if (!p.config) throw new Error("Cet appareil ne sait pas encoder en H.264.");
+
+              const { echantillons, avcC } = await encoderImages(video, p, suivi);
+              suivi("Finalisation…");
+              const candidat = ecrireMp4({ echantillons, avcC, largeur: p.largeur, hauteur: p.hauteur, fps: p.fps });
+              if (candidat.length <= VIDEO_LIMITE) await verifierMp4(candidat, p.largeur, duree);
+              mp4 = candidat;
+              break;
+            } catch (e) {
+              derniereErreur = e;
+              suivi("Nouvel essai avec un mode plus compatible…");
             }
           }
-          if (!p.config) throw new Error("Cet appareil ne sait pas encoder en H.264.");
+          if (!mp4) throw derniereErreur;
 
-          const { echantillons, avcC } = await encoderImages(video, p, suivi);
-          suivi("Finalisation…");
-          const mp4 = ecrireMp4({ echantillons, avcC, largeur: p.largeur, hauteur: p.hauteur, fps: p.fps });
-
-          if (mp4.length <= VIDEO_LIMITE) {
-            await verifierMp4(mp4, p.largeur, duree);
-            return mp4;
-          }
+          if (mp4.length <= VIDEO_LIMITE) return mp4;
           // Trop lourde malgré la cible : on retente avec moins de débit
           reduction = Math.min(0.8, VIDEO_CIBLE / mp4.length * 0.9);
         }
@@ -4178,28 +4203,6 @@ const MENTIONS = {
         URL.revokeObjectURL(adresse);
         if (veille) veille.release().catch(() => {});
       }
-    }
-    // Contrôle final : le fichier produit doit se relire correctement
-    function verifierMp4(octets, largeur, duree) {
-      return new Promise((resolu, rejete) => {
-        const adresse = URL.createObjectURL(new Blob([octets], { type: "video/mp4" }));
-        const controle = document.createElement("video");
-        const fin = () => URL.revokeObjectURL(adresse);
-        const delai = setTimeout(() => { fin(); rejete(new Error("La vidéo convertie est illisible.")); }, 15000);
-        controle.onloadedmetadata = () => {
-          clearTimeout(delai);
-          fin();
-          if (controle.videoWidth === largeur && Math.abs(controle.duration - duree) < 1.5) resolu();
-          else rejete(new Error("La conversion a échoué (vidéo incohérente)."));
-        };
-        controle.onerror = () => {
-          clearTimeout(delai);
-          fin();
-          rejete(new Error("La vidéo convertie est illisible."));
-        };
-        controle.preload = "metadata";
-        controle.src = adresse;
-      });
     }
     async function preparerVideo(fichier, suivi = () => {}) {
       const estVideo = fichier.type.startsWith("video/") || /[.](mp4|m4v|mov|webm|mkv|avi|3gp|mpg|mpeg|ts)$/i.test(fichier.name);
