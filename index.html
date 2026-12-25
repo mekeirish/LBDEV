@@ -4204,6 +4204,28 @@ const MENTIONS = {
         if (veille) veille.release().catch(() => {});
       }
     }
+    // Contrôle final : le fichier produit doit se relire correctement
+    function verifierMp4(octets, largeur, duree) {
+      return new Promise((resolu, rejete) => {
+        const adresse = URL.createObjectURL(new Blob([octets], { type: "video/mp4" }));
+        const controle = document.createElement("video");
+        const fin = () => URL.revokeObjectURL(adresse);
+        const delai = setTimeout(() => { fin(); rejete(new Error("La vidéo convertie est illisible.")); }, 15000);
+        controle.onloadedmetadata = () => {
+          clearTimeout(delai);
+          fin();
+          if (controle.videoWidth === largeur && Math.abs(controle.duration - duree) < 1.5) resolu();
+          else rejete(new Error("La conversion a échoué (vidéo incohérente)."));
+        };
+        controle.onerror = () => {
+          clearTimeout(delai);
+          fin();
+          rejete(new Error("La vidéo convertie est illisible."));
+        };
+        controle.preload = "metadata";
+        controle.src = adresse;
+      });
+    }
     async function preparerVideo(fichier, suivi = () => {}) {
       const estVideo = fichier.type.startsWith("video/") || /[.](mp4|m4v|mov|webm|mkv|avi|3gp|mpg|mpeg|ts)$/i.test(fichier.name);
       if (!estVideo) throw new Error("Ce fichier n'est pas une vidéo.");
