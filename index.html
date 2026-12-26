@@ -1103,6 +1103,42 @@
       font-weight: 600;
       letter-spacing: .2em;
     }
+    /* ---------- Bouton du son sur les vidéos ---------- */
+    .bouton-son {
+      position: absolute;
+      right: 14px;
+      bottom: 16px;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-width: 46px;
+      min-height: 46px;
+      padding: 0 15px 0 12px;
+      border: 1px solid rgba(255, 255, 255, .18);
+      border-radius: 16px;
+      background: rgba(18, 21, 28, .88);
+      color: var(--encre);
+      font: 600 .9rem system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .bouton-son[hidden] { display: none; }
+    .bouton-son svg {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .bouton-son .haut-parleur { fill: currentColor; }
+    .bouton-son .ondes { display: none; }
+    /* Son activé : l'icône seule, pour laisser voir la vidéo */
+    .bouton-son.actif { padding: 0; color: var(--accent); }
+    .bouton-son.actif span, .bouton-son.actif .coupe { display: none; }
+    .bouton-son.actif .ondes { display: inline; }
     /* ---------- Dispositions : tarifs alignés, signature centrée au-dessus du pied de page ---------- */
     .tarif { position: relative; grid-template-rows: auto auto auto 1fr auto; }
     /* L'étiquette « Recommandé » ne prend plus de place : elle chevauche le bord de la carte */
@@ -1703,10 +1739,12 @@ const MENTIONS = {
       vignette.onclick = () => ouvrirFiche(e);
       return vignette;
     }
+    // Le visiteur a activé le son : les vidéos suivantes démarrent aussi avec le son
+    let sonActive = false;
     // La vidéo se charge dès l'ouverture de la fiche : le ▶ démarre aussitôt
     function preparerLecture(ecran, adresse, slug) {
       const video = document.createElement("video");
-      video.muted = true;
+      video.muted = !sonActive;
       video.loop = true;
       video.playsInline = true;
       video.preload = "auto";
@@ -1718,17 +1756,54 @@ const MENTIONS = {
       bouton.textContent = "▶ Voir en action";
       bouton.hidden = true;
 
+      // Bouton du son : visible seulement pendant la lecture d'une vidéo qui a du son
+      const boutonSon = document.createElement("button");
+      boutonSon.type = "button";
+      boutonSon.className = "bouton-son";
+      boutonSon.hidden = true;
+      boutonSon.innerHTML = `
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="haut-parleur" d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>
+          <path class="ondes" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>
+          <path class="coupe" d="M16 9.5l5 5M21 9.5l-5 5"/>
+        </svg>
+        <span>Son</span>`;
+      const majSon = () => {
+        boutonSon.classList.toggle("actif", !video.muted);
+        boutonSon.setAttribute("aria-label", video.muted ? "Activer le son" : "Couper le son");
+      };
+      const aDuSon = () => {
+        if (typeof video.mozHasAudio === "boolean") return video.mozHasAudio;
+        if (video.audioTracks) return video.audioTracks.length > 0;
+        return video.webkitAudioDecodedByteCount > 0;
+      };
+      const chercherSon = () => {
+        if (video.hidden || !aDuSon()) return;
+        boutonSon.hidden = false;
+        video.removeEventListener("timeupdate", chercherSon);
+      };
+      video.addEventListener("timeupdate", chercherSon);
+      video.addEventListener("volumechange", majSon);
+      majSon();
+      boutonSon.onclick = () => {
+        video.muted = !video.muted;
+        sonActive = !video.muted;
+        if (video.paused) video.play().catch(() => {});
+      };
+
       // Le bouton n'apparaît que si la vidéo existe
       video.addEventListener("loadedmetadata", () => {
         bouton.hidden = false;
       }, { once: true });
       video.addEventListener("error", () => {
         bouton.remove();
+        boutonSon.remove();
         video.remove();
       }, { once: true });
       video.addEventListener("playing", () => {
         video.hidden = false;
         bouton.remove();
+        chercherSon();
       });
 
       bouton.onclick = () => {
@@ -1736,6 +1811,10 @@ const MENTIONS = {
         bouton.textContent = "Chargement…";
         bouton.disabled = true;
         video.play().catch(() => {
+          // Certains téléphones refusent le son au démarrage : on relance alors en muet
+          video.muted = true;
+          return video.play();
+        }).catch(() => {
           bouton.textContent = "▶ Voir en action";
           bouton.disabled = false;
         });
@@ -1743,7 +1822,7 @@ const MENTIONS = {
       video.onclick = () => video.paused ? video.play() : video.pause();
 
       video.src = adresse;
-      ecran.append(video, bouton);
+      ecran.append(video, bouton, boutonSon);
     }
     // Toutes les réalisations visibles, dans l'ordre des rubans (Applications, Sites, Logiciels)
     function listeFiches() {
@@ -3051,6 +3130,14 @@ const MENTIONS = {
 
     // Langue du visiteur dès l'ouverture de la page
     changerLangue(langueDuVisiteur(), false);
+    // Traductions du bouton du son (français → anglais → arabe)
+    [
+      ["Son", "Sound", "الصوت"],
+      ["Activer le son", "Turn sound on", "تشغيل الصوت"],
+      ["Couper le son", "Mute", "كتم الصوت"]
+    ].forEach(ligne => {
+      DICTIONNAIRE[normaliser(ligne[0])] = ligne;
+    });
     // Le bloc « Écrivez-moi » se centre dans la colonne de droite ; le pied de page devient « LAICHE BRAHIM »
     (function () {
       const formulaire = document.getElementById("formulaire");
@@ -3917,9 +4004,9 @@ const MENTIONS = {
       });
     }
     // Taille, images par seconde et débit : le plus beau possible sous 5 Mo
-    function parametresVideo(largeurSource, hauteurSource, duree, reduction = 1) {
+    function parametresVideo(largeurSource, hauteurSource, duree, reduction = 1, poidsSon = 0) {
       const fps = duree <= 25 ? 30 : duree <= 60 ? 24 : 20;
-      const debit = Math.max(250000, Math.min(VIDEO_CIBLE * 8 / duree, 4000000)) * reduction;
+      const debit = Math.max(250000, Math.min((VIDEO_CIBLE - poidsSon) * 8 / duree, 4000000)) * reduction;
       const pair = x => Math.max(2, Math.round(x / 2) * 2);
 
       const plusLong = Math.max(largeurSource, hauteurSource);
@@ -3938,7 +4025,8 @@ const MENTIONS = {
       const echelle = cote / plusLong;
       return { largeur: pair(largeurSource * echelle), hauteur: pair(hauteurSource * echelle), fps, debit: Math.round(debit) };
     }
-    function ecrireMp4({ echantillons, avcC, largeur, hauteur, fps }) {
+    // Assemble les images encodées, et le son s'il y en a, dans un MP4 (index au début : lecture immédiate)
+    function ecrireMp4({ echantillons, avcC, largeur, hauteur, fps, son = null }) {
       const octetsDe = (...nombres) => Uint8Array.from(nombres);
       const u16 = n => octetsDe((n >>> 8) & 255, n & 255);
       const u32 = n => octetsDe((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
@@ -3964,9 +4052,9 @@ const MENTIONS = {
 
       // Instant d'affichage de chaque image, en numéro d'image. Quand l'encodeur réordonne les images (images B),
       // l'ordre d'affichage diffère de l'ordre de lecture : on le déclare avec une table de décalages (ctts)
-      const instantMin = Math.min(...echantillons.map(e => e.instant));
+      const instantMin = echantillons.reduce((min, e) => Math.min(min, e.instant), Infinity);
       const decalages = echantillons.map((e, i) => Math.round((e.instant - instantMin) * fps / 1e6) - i);
-      const retard = Math.max(0, -Math.min(...decalages));
+      const retard = Math.max(0, -decalages.reduce((min, d) => Math.min(min, d), 0));
       const reordonne = decalages.some(d => d !== 0) || retard > 0;
       const decalagesCtts = [];
       decalages.forEach(d => {
@@ -3978,38 +4066,128 @@ const MENTIONS = {
 
       const synchro = [];
       echantillons.forEach((e, i) => { if (e.cle) synchro.push(i + 1); });
-      const tailleTotale = echantillons.reduce((s, e) => s + e.donnees.length, 0);
 
-      const construireMoov = decalage => boite("moov",
-        boite("mvhd", entetePlein(), u32(0), u32(0), u32(1000), u32(dureeMs), u32(0x10000), u16(0x100), zeros(10), matrice, zeros(24), u32(2)),
-        boite("trak",
-          boite("tkhd", entetePlein(0, 3), u32(0), u32(0), u32(1), u32(0), u32(dureeMs), zeros(8), u16(0), u16(0), u16(0), u16(0), matrice, u32(largeur << 16), u32(hauteur << 16)),
-          reordonne
-            ? boite("edts", boite("elst", entetePlein(), u32(1), u32(dureeMs), u32(retard * 1000), u32(0x10000)))
-            : new Uint8Array(0),
+      // Images et son sont rangés en alternance, seconde par seconde : la lecture démarre sans tout télécharger
+      const blocsImage = [];
+      echantillons.forEach((e, i) => {
+        const seconde = Math.floor(i / fps);
+        (blocsImage[seconde] = blocsImage[seconde] || []).push(e.donnees);
+      });
+      const blocsSon = [];
+      if (son) {
+        let instant = -son.debut;
+        son.echantillons.forEach(e => {
+          const seconde = Math.min(blocsImage.length - 1, Math.max(0, Math.floor(instant / son.echelle + son.retard)));
+          (blocsSon[seconde] = blocsSon[seconde] || []).push(e.donnees);
+          instant += e.duree;
+        });
+      }
+      const donnees = [];
+      const positionsImage = [];
+      const positionsSon = [];
+      const nombresSon = [];
+      let tailleTotale = 0;
+      const ranger = (bloc, positions) => {
+        positions.push(tailleTotale);
+        bloc.forEach(d => { donnees.push(d); tailleTotale += d.length; });
+      };
+      blocsImage.forEach((bloc, i) => {
+        ranger(bloc, positionsImage);
+        if (blocsSon[i]) {
+          ranger(blocsSon[i], positionsSon);
+          nombresSon.push(blocsSon[i].length);
+        }
+      });
+
+      // Tables communes aux deux pistes
+      const tableBlocs = nombres => {
+        const regles = [];
+        nombres.forEach((n, i) => {
+          if (!i || nombres[i - 1] !== n) regles.push(u32(i + 1), u32(n), u32(1));
+        });
+        return boite("stsc", entetePlein(), u32(regles.length / 3), ...regles);
+      };
+      const tableTailles = liste => boite("stsz", entetePlein(), u32(0), u32(liste.length), ...liste.map(e => u32(e.donnees.length)));
+      const tablePositions = (positions, decalage) => boite("stco", entetePlein(), u32(positions.length), ...positions.map(p => u32(p + decalage)));
+      const source = () => boite("dinf", boite("dref", entetePlein(), u32(1), boite("url ", entetePlein(0, 1))));
+      const sansRien = new Uint8Array(0);
+
+      const pisteImage = decalage => boite("trak",
+        boite("tkhd", entetePlein(0, 3), u32(0), u32(0), u32(1), u32(0), u32(dureeMs), zeros(8), u16(0), u16(0), u16(0), u16(0), matrice, u32(largeur << 16), u32(hauteur << 16)),
+        reordonne
+          ? boite("edts", boite("elst", entetePlein(), u32(1), u32(dureeMs), u32(retard * 1000), u32(0x10000)))
+          : sansRien,
+        boite("mdia",
+          boite("mdhd", entetePlein(), u32(0), u32(0), u32(echelleTemps), u32(nombre * 1000), u16(0x55c4), u16(0)),
+          boite("hdlr", entetePlein(), u32(0), texte("vide"), zeros(12), texte("VideoHandler"), zeros(1)),
+          boite("minf",
+            boite("vmhd", entetePlein(0, 1), zeros(8)),
+            source(),
+            boite("stbl",
+              boite("stsd", entetePlein(), u32(1),
+                boite("avc1", zeros(6), u16(1), zeros(16), u16(largeur), u16(hauteur), u32(0x480000), u32(0x480000), zeros(4), u16(1), zeros(32), u16(0x18), u16(0xffff),
+                  boite("avcC", avcC))),
+              boite("stts", entetePlein(), u32(1), u32(nombre), u32(1000)),
+              synchro.length < nombre ? boite("stss", entetePlein(), u32(synchro.length), ...synchro.map(u32)) : sansRien,
+              reordonne
+                ? boite("ctts", entetePlein(), u32(decalagesCtts.length), ...decalagesCtts.flatMap(d => [u32(d.nombre), u32(d.valeur)]))
+                : sansRien,
+              tableBlocs(blocsImage.map(b => b.length)),
+              tableTailles(echantillons),
+              tablePositions(positionsImage, decalage)))));
+
+      const pisteSon = decalage => {
+        const dureeSon = son.echantillons.reduce((s, e) => s + e.duree, 0);
+        const retardMs = Math.round(son.retard * 1000);
+        const audibleMs = Math.max(1, Math.min(dureeMs - retardMs, Math.floor((dureeSon - son.debut) * 1000 / son.echelle)));
+
+        // Durées regroupées : « n échantillons de telle durée »
+        const durees = [];
+        son.echantillons.forEach(e => {
+          const derniere = durees[durees.length - 1];
+          if (derniere && derniere.duree === e.duree) derniere.nombre++;
+          else durees.push({ nombre: 1, duree: e.duree });
+        });
+        const editions = [];
+        if (retardMs > 0) editions.push(joindre([u32(retardMs), u32(0xffffffff), u32(0x10000)]));
+        editions.push(joindre([u32(audibleMs), u32(son.debut), u32(0x10000)]));
+
+        const reglages = son.codec === "opus"
+          ? boite("dOps", octetsDe(0, son.canaux), u16(son.debut), u32(son.frequence), u16(0), octetsDe(0))
+          : boite("esds", entetePlein(),
+              octetsDe(3, 23 + son.config.length), u16(2), octetsDe(0),
+              octetsDe(4, 15 + son.config.length, 0x40, 0x15), zeros(11),
+              octetsDe(5, son.config.length), son.config,
+              octetsDe(6, 1, 2));
+        const frequenceAffichee = son.frequence < 65536 ? son.frequence : 0;
+
+        return boite("trak",
+          boite("tkhd", entetePlein(0, 3), u32(0), u32(0), u32(2), u32(0), u32(retardMs + audibleMs), zeros(8), u16(0), u16(0), u16(0x100), u16(0), matrice, u32(0), u32(0)),
+          boite("edts", boite("elst", entetePlein(), u32(editions.length), ...editions)),
           boite("mdia",
-            boite("mdhd", entetePlein(), u32(0), u32(0), u32(echelleTemps), u32(nombre * 1000), u16(0x55c4), u16(0)),
-            boite("hdlr", entetePlein(), u32(0), texte("vide"), zeros(12), texte("VideoHandler"), zeros(1)),
+            boite("mdhd", entetePlein(), u32(0), u32(0), u32(son.echelle), u32(dureeSon), u16(0x55c4), u16(0)),
+            boite("hdlr", entetePlein(), u32(0), texte("soun"), zeros(12), texte("SoundHandler"), zeros(1)),
             boite("minf",
-              boite("vmhd", entetePlein(0, 1), zeros(8)),
-              boite("dinf", boite("dref", entetePlein(), u32(1), boite("url ", entetePlein(0, 1)))),
+              boite("smhd", entetePlein(), zeros(4)),
+              source(),
               boite("stbl",
                 boite("stsd", entetePlein(), u32(1),
-                  boite("avc1", zeros(6), u16(1), zeros(16), u16(largeur), u16(hauteur), u32(0x480000), u32(0x480000), zeros(4), u16(1), zeros(32), u16(0x18), u16(0xffff),
-                    boite("avcC", avcC))),
-                boite("stts", entetePlein(), u32(1), u32(nombre), u32(1000)),
-                synchro.length < nombre ? boite("stss", entetePlein(), u32(synchro.length), ...synchro.map(u32)) : new Uint8Array(0),
-                reordonne
-                  ? boite("ctts", entetePlein(), u32(decalagesCtts.length), ...decalagesCtts.flatMap(d => [u32(d.nombre), u32(d.valeur)]))
-                  : new Uint8Array(0),
-                boite("stsc", entetePlein(), u32(1), u32(1), u32(nombre), u32(1)),
-                boite("stsz", entetePlein(), u32(0), u32(nombre), ...echantillons.map(e => u32(e.donnees.length))),
-                boite("stco", entetePlein(), u32(1), u32(decalage)))))));
+                  boite(son.codec === "opus" ? "Opus" : "mp4a", zeros(6), u16(1), zeros(8), u16(son.canaux), u16(16), zeros(4), u16(frequenceAffichee), u16(0), reglages)),
+                boite("stts", entetePlein(), u32(durees.length), ...durees.flatMap(d => [u32(d.nombre), u32(d.duree)])),
+                tableBlocs(nombresSon),
+                tableTailles(son.echantillons),
+                tablePositions(positionsSon, decalage)))));
+      };
+
+      const construireMoov = decalage => boite("moov",
+        boite("mvhd", entetePlein(), u32(0), u32(0), u32(1000), u32(dureeMs), u32(0x10000), u16(0x100), zeros(10), matrice, zeros(24), u32(son ? 3 : 2)),
+        pisteImage(decalage),
+        son ? pisteSon(decalage) : sansRien);
 
       const ftyp = boite("ftyp", texte("isom"), u32(0x200), texte("isom"), texte("iso2"), texte("avc1"), texte("mp41"));
       const tailleMoov = construireMoov(0).length;
       const moov = construireMoov(ftyp.length + tailleMoov + 8);
-      return joindre([ftyp, moov, u32(8 + tailleTotale), texte("mdat"), ...echantillons.map(e => e.donnees)]);
+      return joindre([ftyp, moov, u32(8 + tailleTotale), texte("mdat"), ...donnees]);
     }
     async function encoderImages(video, p, suivi) {
       const { largeur, hauteur, fps, config } = p;
@@ -4123,6 +4301,8 @@ const MENTIONS = {
       // Si l'encodeur réordonne les images (images B), ecrireMp4 le déclare dans le fichier
       return { echantillons, avcC };
     }
+    // N'importe quelle vidéo lisible par le navigateur devient un MP4 H.264 léger, avec son son.
+    // Renvoie { mp4, avecSon }
     async function convertirVideo(fichier, suivi) {
       if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") {
         throw new Error("Conversion impossible sur ce navigateur. Utilisez Chrome, Edge, Brave ou Safari à jour.");
@@ -4150,9 +4330,12 @@ const MENTIONS = {
         if (duree > 90) throw new Error("Vidéo trop longue (90 secondes maximum).");
         if (!video.videoWidth || !video.videoHeight) throw new Error("Cette vidéo n'a pas d'image lisible.");
 
+        suivi("Préparation du son…");
+        let son = await preparerSon(fichier, duree);
+
         let reduction = 1;
         for (let essai = 0; essai < 2; essai++) {
-          const p = parametresVideo(video.videoWidth, video.videoHeight, duree, reduction);
+          const p = parametresVideo(video.videoWidth, video.videoHeight, duree, reduction, son ? son.poids : 0);
 
           // On essaie d'abord la meilleure qualité, puis un mode plus simple et plus compatible si l'appareil échoue
           let mp4 = null;
@@ -4180,8 +4363,19 @@ const MENTIONS = {
 
               const { echantillons, avcC } = await encoderImages(video, p, suivi);
               suivi("Finalisation…");
-              const candidat = ecrireMp4({ echantillons, avcC, largeur: p.largeur, hauteur: p.hauteur, fps: p.fps });
-              if (candidat.length <= VIDEO_LIMITE) await verifierMp4(candidat, p.largeur, duree);
+              const infos = { echantillons, avcC, largeur: p.largeur, hauteur: p.hauteur, fps: p.fps };
+              let candidat = ecrireMp4({ ...infos, son });
+              if (candidat.length <= VIDEO_LIMITE) {
+                try {
+                  await verifierMp4(candidat, p.largeur, duree);
+                } catch (e) {
+                  if (!son) throw e;
+                  // Le son pose problème : la vidéo part sans lui plutôt que d'échouer
+                  son = null;
+                  candidat = ecrireMp4(infos);
+                  await verifierMp4(candidat, p.largeur, duree);
+                }
+              }
               mp4 = candidat;
               break;
             } catch (e) {
@@ -4191,9 +4385,10 @@ const MENTIONS = {
           }
           if (!mp4) throw derniereErreur;
 
-          if (mp4.length <= VIDEO_LIMITE) return mp4;
+          if (mp4.length <= VIDEO_LIMITE) return { mp4, avecSon: !!son };
           // Trop lourde malgré la cible : on retente avec moins de débit
-          reduction = Math.min(0.8, VIDEO_CIBLE / mp4.length * 0.9);
+          const poidsSon = son ? son.poids : 0;
+          reduction = Math.min(0.8, (VIDEO_CIBLE - poidsSon) / (mp4.length - poidsSon) * 0.9);
         }
         throw new Error("Impossible de réduire cette vidéo sous 5 Mo. Essayez une vidéo plus courte.");
       } finally {
@@ -4226,6 +4421,282 @@ const MENTIONS = {
         controle.src = adresse;
       });
     }
+    // Extrait les réglages AAC (AudioSpecificConfig) de la description d'une piste sonore
+    function configurationAac(stsd) {
+      const texte = new TextDecoder("latin1").decode(stsd);
+      let pos = texte.indexOf("esds");
+      if (pos < 0) return null;
+      pos += 8; // « esds » + version
+
+      // Chaque descripteur : un type, une longueur (1 à 4 octets), puis son contenu
+      const descripteur = type => {
+        if (stsd[pos++] !== type) return -1;
+        let longueur = 0;
+        for (let i = 0; i < 4; i++) {
+          const octet = stsd[pos++];
+          longueur = (longueur << 7) | (octet & 127);
+          if (!(octet & 128)) break;
+        }
+        return longueur;
+      };
+      if (descripteur(3) < 0) return null;
+      const drapeaux = stsd[pos + 2];
+      pos += 3;
+      if (drapeaux & 128) pos += 2;
+      if (drapeaux & 64) pos += 1 + stsd[pos];
+      if (drapeaux & 32) pos += 2;
+      if (descripteur(4) < 0) return null;
+      if (stsd[pos] !== 0x40) return null; // autre chose que de l'AAC (MP3…)
+      pos += 13;
+      const longueur = descripteur(5);
+      if (longueur < 2 || pos + longueur > stsd.length) return null;
+
+      const config = stsd.slice(pos, pos + longueur);
+      const frequences = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+      const frequence = frequences[((config[0] & 7) << 1) | (config[1] >> 7)];
+      if (!frequence) return null;
+      return { config, frequence, canaux: ((config[1] >> 3) & 15) || 2 };
+    }
+    // Cherche la piste sonore d'un MP4 / MOV sans charger toute la vidéo en mémoire.
+    // Renvoie null s'il n'y en a pas, sinon { format, copie } où copie() donne le son AAC d'origine, intact.
+    async function lirePisteSon(fichier) {
+      const lireMorceau = async (debut, fin) => new Uint8Array(await fichier.slice(debut, fin).arrayBuffer());
+
+      // 1. L'index (moov) de la vidéo
+      let moov = null;
+      for (let pos = 0; pos + 8 <= fichier.size;) {
+        const entete = await lireMorceau(pos, pos + 16);
+        const vueEntete = new DataView(entete.buffer);
+        const type = String.fromCharCode(...entete.subarray(4, 8));
+        let taille = vueEntete.getUint32(0);
+        if (taille === 1 && entete.length === 16) taille = Number(vueEntete.getBigUint64(8));
+        else if (taille === 0) taille = fichier.size - pos;
+        if (taille < 8 || pos + taille > fichier.size) return null;
+        if (type === "moov") {
+          moov = await lireMorceau(pos, pos + taille);
+          break;
+        }
+        pos += taille;
+      }
+      if (!moov) return null;
+
+      const vue = new DataView(moov.buffer);
+      const lettres = debut => String.fromCharCode(...moov.subarray(debut, debut + 4));
+      const contenuDe = b => b.debut + b.entete;
+      const enfants = b => lireBoites(moov, contenuDe(b), b.debut + b.taille) || [];
+      const chercher = (b, ...chemin) => chemin.reduce((parent, type) => parent && enfants(parent).find(x => x.type === type), b);
+
+      // 2. La première piste de type « soun »
+      const racine = { debut: 0, taille: moov.length, entete: 8 };
+      const piste = enfants(racine).filter(b => b.type === "trak").find(t => {
+        const hdlr = chercher(t, "mdia", "hdlr");
+        return hdlr && lettres(contenuDe(hdlr) + 8) === "soun";
+      });
+      if (!piste) return null;
+      const stbl = chercher(piste, "mdia", "minf", "stbl");
+      const stsd = chercher(stbl, "stsd");
+      if (!stsd) return null;
+      const format = lettres(contenuDe(stsd) + 12);
+
+      // 3. Copie directe du son AAC : aucune perte, et aucun encodeur nécessaire
+      const copie = async duree => {
+        if (format !== "mp4a") return null;
+        const config = configurationAac(moov.subarray(stsd.debut, stsd.debut + stsd.taille));
+        if (!config) return null;
+
+        const table = type => {
+          const b = chercher(stbl, type);
+          return b ? contenuDe(b) + 4 : 0;
+        };
+        const stts = table("stts"), stsc = table("stsc"), stsz = table("stsz");
+        const stco = table("stco"), co64 = table("co64");
+        const mdhd = chercher(piste, "mdia", "mdhd");
+        if (!stts || !stsc || !stsz || !(stco || co64) || !mdhd) return null;
+        const echelle = vue.getUint32(contenuDe(mdhd) + (moov[contenuDe(mdhd)] === 1 ? 20 : 12));
+
+        // Taille et durée de chaque échantillon
+        const nombre = vue.getUint32(stsz + 4);
+        if (!nombre || !echelle) return null;
+        const tailleFixe = vue.getUint32(stsz);
+        const tailles = Array.from({ length: nombre }, (_, i) => tailleFixe || vue.getUint32(stsz + 8 + i * 4));
+        const durees = [];
+        for (let i = 0; i < vue.getUint32(stts); i++) {
+          const repetitions = Math.min(vue.getUint32(stts + 4 + i * 8), nombre - durees.length);
+          const dureeUnitaire = vue.getUint32(stts + 8 + i * 8);
+          for (let j = 0; j < repetitions; j++) durees.push(dureeUnitaire);
+        }
+        if (durees.length < nombre) return null;
+
+        // Décalage prévu par le fichier entre le son et l'image (elst)
+        let retard = 0; // secondes de silence avant le son
+        let debutLecture = 0; // début du son à ignorer, en unités de la piste
+        const elst = chercher(piste, "edts", "elst");
+        const mvhd = chercher(racine, "mvhd");
+        if (elst && mvhd) {
+          const echelleFilm = vue.getUint32(contenuDe(mvhd) + (moov[contenuDe(mvhd)] === 1 ? 20 : 12));
+          const base = contenuDe(elst);
+          const longue = moov[base] === 1;
+          for (let i = 0; i < vue.getUint32(base + 4); i++) {
+            const p = base + 8 + i * (longue ? 20 : 12);
+            const dureeEdition = longue ? Number(vue.getBigUint64(p)) : vue.getUint32(p);
+            const instant = longue ? Number(vue.getBigInt64(p + 8)) : vue.getInt32(p + 4);
+            if (instant >= 0) {
+              debutLecture = instant;
+              break;
+            }
+            retard += dureeEdition / echelleFilm;
+          }
+        }
+
+        // On ne garde que la partie entendue pendant la vidéo
+        let premier = 0;
+        let cumul = 0;
+        while (premier < nombre - 1 && cumul + durees[premier] * 3 <= debutLecture) cumul += durees[premier++];
+        const debut = debutLecture - cumul;
+        const finVoulue = debutLecture + Math.max(0, duree - retard) * echelle;
+        let dernier = premier;
+        while (dernier < nombre && cumul < finVoulue) cumul += durees[dernier++];
+        if (dernier <= premier) return null;
+
+        // Position de chaque bloc de son dans le fichier
+        const nombreBlocs = vue.getUint32(stco || co64);
+        const blocs = [];
+        let index = 0;
+        let regle = 0;
+        for (let i = 0; i < nombreBlocs && index < dernier; i++) {
+          while (regle + 1 < vue.getUint32(stsc) && vue.getUint32(stsc + 4 + (regle + 1) * 12) <= i + 1) regle++;
+          const dansBloc = Math.min(vue.getUint32(stsc + 8 + regle * 12), nombre - index);
+          const position = stco ? vue.getUint32(stco + 4 + i * 4) : Number(vue.getBigUint64(co64 + 4 + i * 8));
+          if (index + dansBloc > premier) blocs.push({ position, debut: index, fin: index + dansBloc });
+          index += dansBloc;
+        }
+        if (index < dernier) return null;
+
+        const echantillons = [];
+        for (let i = 0; i < blocs.length; i += 64) {
+          const lus = await Promise.all(blocs.slice(i, i + 64).map(async bloc => {
+            const longueur = tailles.slice(bloc.debut, bloc.fin).reduce((s, t) => s + t, 0);
+            return { bloc, octets: await lireMorceau(bloc.position, bloc.position + longueur), longueur };
+          }));
+          for (const { bloc, octets, longueur } of lus) {
+            if (octets.length !== longueur) return null; // fichier incomplet
+            let pos = 0;
+            for (let n = bloc.debut; n < bloc.fin; n++) {
+              if (n >= premier && n < dernier) {
+                echantillons.push({ donnees: octets.slice(pos, pos + tailles[n]), duree: durees[n] });
+              }
+              pos += tailles[n];
+            }
+          }
+        }
+        const poids = echantillons.reduce((s, e) => s + e.donnees.length, 0);
+        return { codec: "aac", ...config, echelle, debut, retard, echantillons, poids };
+      };
+      return { format, copie };
+    }
+    // Décode le son de n'importe quel format lisible, puis l'encode en AAC (ou en Opus si l'appareil n'a pas l'AAC)
+    async function encoderSon(fichier, duree) {
+      const Contexte = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!Contexte || typeof AudioEncoder === "undefined" || typeof AudioData === "undefined") return null;
+      if (fichier.size > 400000000) return null; // trop lourd pour être décodé en mémoire
+
+      const frequence = 48000;
+      const tampon = await new Contexte(1, 1, frequence).decodeAudioData(await fichier.arrayBuffer());
+      const total = Math.min(tampon.length, Math.ceil(duree * frequence));
+      if (!total) return null;
+
+      // Mono ou stéréo ; un son 5.1 est ramené en stéréo avec sa voie centrale (les dialogues)
+      const canaux = Math.min(2, tampon.numberOfChannels);
+      const voies = [];
+      for (let c = 0; c < canaux; c++) voies.push(tampon.getChannelData(c));
+      const centre = tampon.numberOfChannels > 4 ? tampon.getChannelData(2) : null;
+
+      const formats = [
+        { codec: "aac", config: { codec: "mp4a.40.2", sampleRate: frequence, numberOfChannels: canaux, bitrate: 96000 }, trame: 1024 },
+        { codec: "opus", config: { codec: "opus", sampleRate: frequence, numberOfChannels: canaux, bitrate: 96000 }, trame: 960 }
+      ];
+      for (const format of formats) {
+        let encodeur = null;
+        try {
+          if (!(await AudioEncoder.isConfigSupported(format.config)).supported) continue;
+
+          const echantillons = [];
+          let description = null;
+          let erreur = null;
+          encodeur = new AudioEncoder({
+            output: (morceau, meta) => {
+              const d = meta && meta.decoderConfig && meta.decoderConfig.description;
+              if (d && !description) {
+                description = ArrayBuffer.isView(d)
+                  ? new Uint8Array(d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength))
+                  : new Uint8Array(d.slice(0));
+              }
+              const donnees = new Uint8Array(morceau.byteLength);
+              morceau.copyTo(donnees);
+              const mesuree = Math.round((morceau.duration || 0) * frequence / 1e6);
+              echantillons.push({ donnees, duree: mesuree || format.trame });
+            },
+            error: e => { erreur = e; }
+          });
+          encodeur.configure(format.config);
+
+          const pas = 4800; // un dixième de seconde
+          for (let i = 0; i < total; i += pas) {
+            if (erreur) throw erreur;
+            const longueur = Math.min(pas, total - i);
+            const plan = new Float32Array(longueur * canaux);
+            voies.forEach((voie, c) => {
+              for (let j = 0; j < longueur; j++) {
+                const valeur = centre ? (voie[i + j] + centre[i + j] * 0.7) * 0.6 : voie[i + j];
+                plan[c * longueur + j] = Math.max(-1, Math.min(1, valeur));
+              }
+            });
+            const donnees = new AudioData({
+              format: "f32-planar", sampleRate: frequence, numberOfFrames: longueur, numberOfChannels: canaux,
+              timestamp: Math.round(i * 1e6 / frequence), data: plan
+            });
+            encodeur.encode(donnees);
+            donnees.close();
+            while (encodeur.encodeQueueSize > 40) await attendre(5);
+          }
+          await encodeur.flush();
+          if (erreur) throw erreur;
+          if (!echantillons.length || (format.codec === "aac" && !description)) continue;
+
+          // Opus : quelques millisecondes de mise en route à ignorer, indiquées par l'encodeur
+          const debut = format.codec !== "opus" ? 0
+            : description && description.length >= 12 ? description[10] | (description[11] << 8) : 312;
+          const poids = echantillons.reduce((s, e) => s + e.donnees.length, 0);
+          return { codec: format.codec, config: description, frequence, canaux, echelle: frequence, debut, retard: 0, echantillons, poids };
+        } catch {
+          // format suivant
+        } finally {
+          if (encodeur && encodeur.state !== "closed") encodeur.close();
+        }
+      }
+      return null;
+    }
+    // Le meilleur son possible pour la vidéo convertie, ou null. Ne bloque jamais l'envoi de la vidéo.
+    async function preparerSon(fichier, duree) {
+      let copie = null;
+      try {
+        const piste = await lirePisteSon(fichier);
+        copie = piste && await piste.copie(duree);
+      } catch {
+        copie = null;
+      }
+      // Son d'origine gardé tel quel s'il laisse assez de place à l'image
+      if (copie && copie.poids <= VIDEO_CIBLE * 0.35) return copie;
+
+      try {
+        const encode = await encoderSon(fichier, duree);
+        if (encode) return encode;
+      } catch {
+        // pas de son lisible
+      }
+      return copie && copie.poids <= VIDEO_CIBLE * 0.6 ? copie : null;
+    }
+    // Renvoie { contenu, avecSon } : la vidéo prête à envoyer (en base64)
     async function preparerVideo(fichier, suivi = () => {}) {
       const estVideo = fichier.type.startsWith("video/") || /[.](mp4|m4v|mov|webm|mkv|avi|3gp|mpg|mpeg|ts)$/i.test(fichier.name);
       if (!estVideo) throw new Error("Ce fichier n'est pas une vidéo.");
@@ -4233,10 +4704,14 @@ const MENTIONS = {
       // Déjà un MP4 H.264 assez léger : on garde la qualité d'origine, on place juste l'index au début
       if (fichier.size <= VIDEO_LIMITE && (fichier.type === "video/mp4" || fichier.type === "video/quicktime")) {
         const octets = new Uint8Array(await fichier.arrayBuffer());
-        if (estH264(octets)) return enBase64(optimiserMp4(octets));
+        const piste = await lirePisteSon(fichier).catch(() => null);
+        // Le son aussi doit être lisible partout (certains MOV ont un son brut que les navigateurs refusent)
+        const sonLisible = !piste || ["mp4a", "Opus"].includes(piste.format);
+        if (estH264(octets) && sonLisible) return { contenu: enBase64(optimiserMp4(octets)), avecSon: !!piste };
       }
       // Sinon (autre format, HEVC, trop lourde…) : conversion
-      return enBase64(await convertirVideo(fichier, suivi));
+      const { mp4, avecSon } = await convertirVideo(fichier, suivi);
+      return { contenu: enBase64(mp4), avecSon };
     }
     document.getElementById("admin-applis-form").addEventListener("change", async e => {
       const champ = e.target;
@@ -4251,9 +4726,9 @@ const MENTIONS = {
       etatFichier.textContent = estVideo ? "Préparation de la vidéo…" : "Envoi en cours…";
 
       try {
-        const contenu = estVideo
+        const { contenu, avecSon } = estVideo
           ? await preparerVideo(champ.files[0], texte => { etatFichier.textContent = texte; })
-          : await preparerImage(champ.files[0], estPhoto ? 800 : 1600, estPhoto);
+          : { contenu: await preparerImage(champ.files[0], estPhoto ? 800 : 1600, estPhoto) };
 
         etatFichier.textContent = "Envoi en cours…";
         const reponse = await fetch(`${WORKER_URL}/fichiers/${nom}`, {
@@ -4281,7 +4756,7 @@ const MENTIONS = {
 
         const taille = (contenu.length * 3 / 4 / 1000000).toFixed(1).replace(".", ",");
         etatFichier.textContent = estVideo
-          ? `Vidéo envoyée (${taille} Mo). En ligne pour tous d'ici quelques minutes.`
+          ? `Vidéo envoyée ${avecSon ? "avec le son" : "sans son : aucun son lisible dans ce fichier"} (${taille} Mo). En ligne pour tous d'ici quelques minutes.`
           : "Envoyé. En ligne pour tous d'ici quelques minutes.";
       } catch (erreur) {
         etatFichier.textContent = erreur instanceof TypeError
