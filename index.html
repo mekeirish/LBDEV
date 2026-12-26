@@ -3963,9 +3963,21 @@ const MENTIONS = {
       }
       return btoa(binaire);
     }
-    // Limite du Worker : 5 Mo après conversion. On vise un peu en dessous.
-    const VIDEO_LIMITE = 5200000;
-    const VIDEO_CIBLE = 4300000;
+    // Taille maximale d'une vidéo. Le Worker annonce la sienne (/health) ; sans réponse, on reste à 5 Mo.
+    let VIDEO_LIMITE = 5200000;
+    let VIDEO_CIBLE = 4300000; // taille visée par la conversion, un peu en dessous
+    async function lireLimiteVideo() {
+      try {
+        const reponse = await fetch(`${WORKER_URL}/health`, { cache: "no-store" });
+        const infos = await reponse.json();
+        if (infos.maxVideo > 7000000) {
+          VIDEO_LIMITE = Math.floor(infos.maxVideo * 0.74); // l'envoi en base64 pèse un tiers de plus
+          VIDEO_CIBLE = Math.floor(VIDEO_LIMITE * 0.8);
+        }
+      } catch {
+        // Worker injoignable : limite de base
+      }
+    }
     // MP4 déjà en H.264 : on peut le garder tel quel
     function estH264(octets) {
       const boites = lireBoites(octets);
@@ -4003,21 +4015,20 @@ const MENTIONS = {
         video.src = adresse;
       });
     }
-    // Taille, images par seconde et débit : le plus beau possible sous 5 Mo
-    function parametresVideo(largeurSource, hauteurSource, duree, reduction = 1, poidsSon = 0) {
-      const fps = duree <= 25 ? 30 : duree <= 60 ? 24 : 20;
-      const debit = Math.max(250000, Math.min((VIDEO_CIBLE - poidsSon) * 8 / duree, 4000000)) * reduction;
+    // Taille et débit : la plus belle image possible pour la durée et le poids autorisés
+    function parametresVideo(largeurSource, hauteurSource, duree, fps, reduction = 1, poidsSon = 0) {
+      const debit = Math.max(250000, Math.min((VIDEO_CIBLE - poidsSon) * 8 / duree, 5000000)) * reduction;
       const pair = x => Math.max(2, Math.round(x / 2) * 2);
 
       const plusLong = Math.max(largeurSource, hauteurSource);
-      const depart = Math.min(plusLong, 1280);
-      const candidats = [depart, ...[1080, 960, 810, 720, 640, 540, 480].filter(c => c < depart)];
+      const depart = Math.min(plusLong, 1920);
+      const candidats = [depart, ...[1600, 1440, 1280, 1080, 960, 810, 720, 640, 540, 480].filter(c => c < depart)];
 
-      // On garde la plus grande taille qui laisse assez de débit par pixel
+      // On garde la plus grande taille qui laisse assez de débit par pixel (Full HD au maximum)
       let cote = candidats[candidats.length - 1];
       for (const c of candidats) {
-        const echelle = c / plusLong;
-        if (debit / (largeurSource * echelle * hauteurSource * echelle * fps) >= 0.085) {
+        const pixels = largeurSource * hauteurSource * (c / plusLong) ** 2;
+        if (pixels <= 1920 * 1088 && debit / (pixels * fps) >= 0.07) {
           cote = c;
           break;
         }
@@ -4189,10 +4200,12 @@ const MENTIONS = {
       const moov = construireMoov(ftyp.length + tailleMoov + 8);
       return joindre([ftyp, moov, u32(8 + tailleTotale), texte("mdat"), ...donnees]);
     }
-    async function encoderImages(video, p, suivi) {
+    // Encode la vidéo en H.264. Avec une piste (MP4, MOV) : toutes les images sont décodées directement.
+    // Sans piste (WebM…) : secours image par image, plus lent mais tout aussi complet.
+    async function encoderImages(video, p, suivi, piste = null) {
       const { largeur, hauteur, fps, config } = p;
       const duree = video.duration;
-      const total = Math.max(1, Math.floor(duree * fps));
+      const total = Math.max(1, Math.floor(duree * fps + 0.01));
 
       const toile = document.createElement("canvas");
       toile.width = largeur;
@@ -4222,73 +4235,55 @@ const MENTIONS = {
         encodeur.configure(config);
         const debut = performance.now();
         let dernierAffichage = 0;
+        let suivante = 0;
 
-        const envoyer = (index) => {
-          const image = new VideoFrame(toile, { timestamp: Math.round(index * 1e6 / fps), duration: Math.round(1e6 / fps) });
-          encodeur.encode(image, { keyFrame: index % (fps * 2) === 0 });
+        // Encode l'image présente sur la toile
+        const envoyer = () => {
+          const image = new VideoFrame(toile, { timestamp: Math.round(suivante * 1e6 / fps), duration: Math.round(1e6 / fps) });
+          encodeur.encode(image, { keyFrame: suivante % (fps * 2) === 0 });
           image.close();
+          suivante++;
         };
-        const afficher = (index) => {
+        const afficher = () => {
           const maintenant = performance.now();
           if (maintenant - dernierAffichage < 300) return;
           dernierAffichage = maintenant;
           const ecoule = (maintenant - debut) / 1000;
-          const restant = ecoule > 4 ? ` · ${Math.ceil(ecoule / (index + 1) * (total - index - 1))} s restantes` : "";
-          suivi(`Conversion ${Math.min(100, Math.round((index + 1) / total * 100))} %${restant}`);
+          const restant = ecoule > 4 ? ` · ${Math.ceil(ecoule / suivante * (total - suivante))} s restantes` : "";
+          suivi(`Conversion ${Math.min(100, Math.round(suivante / total * 100))} %${restant}`);
         };
 
-        if (typeof video.requestVideoFrameCallback === "function") {
-          // Lecture continue (rapide) : chaque image décodée est copiée puis encodée
-          let suivante = 0;
-          video.currentTime = 0;
-          await new Promise((resolu, rejete) => {
-            const garde = setInterval(() => {
-              if (erreur) { clearInterval(garde); video.pause(); rejete(erreur); }
-            }, 200);
-            const fini = () => { clearInterval(garde); video.pause(); resolu(); };
-            const image = async (maintenant, infos) => {
-              try {
-                if (erreur) throw erreur;
-                // Image numéro 'cible' à la cadence choisie ; les trous sont comblés par l'image précédente
-                const cible = Math.min(total - 1, Math.floor(infos.mediaTime * fps + 0.0001));
-                if (cible >= suivante) {
-                  contexte.drawImage(video, 0, 0, largeur, hauteur);
-                  while (suivante <= cible) envoyer(suivante++);
-                  afficher(cible);
-                }
-                if (suivante >= total || video.ended) return fini();
-                if (encodeur.encodeQueueSize > 8) {
-                  video.pause();
-                  while (encodeur.encodeQueueSize > 2) await attendre(10);
-                  await video.play();
-                }
-                video.requestVideoFrameCallback(image);
-              } catch (e) {
-                clearInterval(garde);
-                video.pause();
-                rejete(e);
-              }
-            };
-            video.onended = () => {
-              // Dernière image : on complète jusqu'à la fin
-              if (suivante < total) {
-                contexte.drawImage(video, 0, 0, largeur, hauteur);
-                while (suivante < total) envoyer(suivante++);
-              }
-              fini();
-            };
-            video.requestVideoFrameCallback(image);
-            video.play().catch(rejete);
-          });
-        } else {
-          // Secours : image par image par sauts (plus lent)
-          for (let i = 0; i < total; i++) {
+        if (piste) {
+          const tourne = piste.quarts % 2 === 1;
+          let premiere = true;
+          const dessiner = image => {
+            contexte.save();
+            contexte.translate(largeur / 2, hauteur / 2);
+            contexte.rotate(piste.quarts * Math.PI / 2);
+            const l = tourne ? hauteur : largeur;
+            const h = tourne ? largeur : hauteur;
+            contexte.drawImage(image, -l / 2, -h / 2, l, h);
+            contexte.restore();
+          };
+          await decoderImages(piste, (image, instant) => {
             if (erreur) throw erreur;
-            await aller(video, Math.min(duree - 0.001, (i + 0.5) / fps));
+            if (premiere) dessiner(image);
+            premiere = false;
+            // L'image précédente reste affichée jusqu'à l'instant exact de celle-ci
+            const limite = Math.min(total, Math.ceil(instant * fps - 0.25));
+            while (suivante < limite) envoyer();
+            if (suivante < total) dessiner(image);
+            afficher();
+          }, encodeur);
+          while (suivante < total) envoyer();
+        } else {
+          while (suivante < total) {
+            if (erreur) throw erreur;
+            await aller(video, Math.min(duree - 0.001, (suivante + 0.5) / fps));
             contexte.drawImage(video, 0, 0, largeur, hauteur);
-            envoyer(i);
-            while (encodeur.encodeQueueSize > 6) await attendre(10);
-            afficher(i);
+            envoyer();
+            await attendreFile(encodeur, "encodeQueueSize", 6);
+            afficher();
           }
         }
         await encodeur.flush();
@@ -4297,7 +4292,7 @@ const MENTIONS = {
         if (encodeur.state !== "closed") encodeur.close();
       }
 
-      if (!avcC || !echantillons.length) throw new Error("Cet appareil n'a pas su encoder la vidéo.");
+      if (!avcC || echantillons.length < total * 0.95) throw new Error("Cet appareil n'a pas su encoder toute la vidéo.");
       // Si l'encodeur réordonne les images (images B), ecrireMp4 le déclare dans le fichier
       return { echantillons, avcC };
     }
@@ -4333,14 +4328,20 @@ const MENTIONS = {
         suivi("Préparation du son…");
         let son = await preparerSon(fichier, duree);
 
+        // Accès direct aux images du fichier (MP4, MOV) ; null pour les autres formats
+        let piste = typeof VideoDecoder === "undefined" ? null : await lirePisteVideo(fichier).catch(() => null);
+        const fps = piste ? piste.fps : 30;
+
         let reduction = 1;
         for (let essai = 0; essai < 2; essai++) {
-          const p = parametresVideo(video.videoWidth, video.videoHeight, duree, reduction, son ? son.poids : 0);
+          const p = parametresVideo(video.videoWidth, video.videoHeight, duree, fps, reduction, son ? son.poids : 0);
 
           // On essaie d'abord la meilleure qualité, puis un mode plus simple et plus compatible si l'appareil échoue
           let mp4 = null;
           let derniereErreur = null;
-          for (const mode of ["quality", "realtime"]) {
+          const modes = ["quality", "realtime"];
+          while (modes.length) {
+            const mode = modes[0];
             try {
               p.config = null;
               // Le meilleur profil H.264 que l'appareil sait encoder
@@ -4361,7 +4362,7 @@ const MENTIONS = {
               }
               if (!p.config) throw new Error("Cet appareil ne sait pas encoder en H.264.");
 
-              const { echantillons, avcC } = await encoderImages(video, p, suivi);
+              const { echantillons, avcC } = await encoderImages(video, p, suivi, piste);
               suivi("Finalisation…");
               const infos = { echantillons, avcC, largeur: p.largeur, hauteur: p.hauteur, fps: p.fps };
               let candidat = ecrireMp4({ ...infos, son });
@@ -4380,6 +4381,9 @@ const MENTIONS = {
               break;
             } catch (e) {
               derniereErreur = e;
+              // Décodage direct impossible sur cet appareil : même mode, mais image par image avec le lecteur
+              if (e.decodage && piste) piste = null;
+              else modes.shift();
               suivi("Nouvel essai avec un mode plus compatible…");
             }
           }
@@ -4390,7 +4394,7 @@ const MENTIONS = {
           const poidsSon = son ? son.poids : 0;
           reduction = Math.min(0.8, (VIDEO_CIBLE - poidsSon) / (mp4.length - poidsSon) * 0.9);
         }
-        throw new Error("Impossible de réduire cette vidéo sous 5 Mo. Essayez une vidéo plus courte.");
+        throw new Error(`Impossible de réduire cette vidéo sous ${Math.round(VIDEO_LIMITE / 1e6)} Mo. Essayez une vidéo plus courte.`);
       } finally {
         video.onseeked = video.onerror = video.onloadeddata = video.onended = null;
         video.removeAttribute("src");
@@ -4696,10 +4700,256 @@ const MENTIONS = {
       }
       return copie && copie.poids <= VIDEO_CIBLE * 0.6 ? copie : null;
     }
+    // Lit l'index d'un MP4 / MOV : où se trouve chaque image et à quel instant elle s'affiche.
+    // Renvoie null si le fichier n'est pas de ce type (la conversion passe alors par le mode de secours).
+    async function lirePisteVideo(fichier) {
+      const lireMorceau = async (debut, fin) => new Uint8Array(await fichier.slice(debut, fin).arrayBuffer());
+
+      // 1. L'index (moov) de la vidéo
+      let moov = null;
+      for (let pos = 0; pos + 8 <= fichier.size;) {
+        const entete = await lireMorceau(pos, pos + 16);
+        const vueEntete = new DataView(entete.buffer);
+        const type = String.fromCharCode(...entete.subarray(4, 8));
+        let taille = vueEntete.getUint32(0);
+        if (taille === 1 && entete.length === 16) taille = Number(vueEntete.getBigUint64(8));
+        else if (taille === 0) taille = fichier.size - pos;
+        if (taille < 8 || pos + taille > fichier.size) return null;
+        if (type === "moov") {
+          moov = await lireMorceau(pos, pos + taille);
+          break;
+        }
+        pos += taille;
+      }
+      if (!moov) return null;
+
+      const vue = new DataView(moov.buffer);
+      const lettres = debut => String.fromCharCode(...moov.subarray(debut, debut + 4));
+      const contenuDe = b => b.debut + b.entete;
+      const enfants = b => lireBoites(moov, contenuDe(b), b.debut + b.taille) || [];
+      const chercher = (b, ...chemin) => chemin.reduce((parent, type) => parent && enfants(parent).find(x => x.type === type), b);
+
+      // 2. La première piste d'images
+      const racine = { debut: 0, taille: moov.length, entete: 8 };
+      const piste = enfants(racine).filter(b => b.type === "trak").find(t => {
+        const hdlr = chercher(t, "mdia", "hdlr");
+        return hdlr && lettres(contenuDe(hdlr) + 8) === "vide";
+      });
+      const stbl = piste && chercher(piste, "mdia", "minf", "stbl");
+      const stsd = stbl && chercher(stbl, "stsd");
+      if (!stsd) return null;
+
+      // 3. Le format des images, tel que le décodeur l'attend
+      const description = moov.subarray(stsd.debut, stsd.debut + stsd.taille);
+      const texte = new TextDecoder("latin1").decode(description);
+      const reglages = nom => {
+        const pos = texte.indexOf(nom);
+        if (pos < 4) return null;
+        const taille = new DataView(description.buffer, description.byteOffset + pos - 4).getUint32(0);
+        return description.slice(pos + 4, pos - 4 + taille);
+      };
+      const hexa = n => n.toString(16).padStart(2, "0");
+      const deux = n => String(n).padStart(2, "0");
+      const format = lettres(contenuDe(stsd) + 12);
+      let codec = "";
+      let config = null;
+      if (format === "avc1" || format === "avc3") {
+        config = reglages("avcC");
+        if (config) codec = "avc1." + hexa(config[1]) + hexa(config[2]) + hexa(config[3]);
+      } else if (format === "hvc1" || format === "hev1") {
+        config = reglages("hvcC");
+        if (config) {
+          const compatibilite = new DataView(config.buffer).getUint32(2);
+          let inverse = 0;
+          for (let i = 0; i < 32; i++) if (compatibilite & (1 << i)) inverse |= 1 << (31 - i);
+          const contraintes = [...config.subarray(6, 12)];
+          while (contraintes.length && !contraintes[contraintes.length - 1]) contraintes.pop();
+          codec = [
+            format,
+            ["", "A", "B", "C"][config[1] >> 6] + (config[1] & 31),
+            (inverse >>> 0).toString(16),
+            (config[1] & 32 ? "H" : "L") + config[12],
+            ...contraintes.map(c => c.toString(16))
+          ].join(".");
+        }
+      } else if (format === "vp09") {
+        const c = reglages("vpcC");
+        if (c) codec = `vp09.${deux(c[4])}.${deux(c[5])}.${deux(c[6] >> 4)}`;
+      } else if (format === "av01") {
+        const c = reglages("av1C");
+        if (c) codec = `av01.${c[1] >> 5}.${deux(c[1] & 31)}${c[2] & 128 ? "H" : "M"}.${c[2] & 64 ? "10" : "08"}`;
+      }
+      if (!codec) return null;
+
+      // 4. Les tables : durée, taille, position et ordre d'affichage de chaque image
+      const table = type => {
+        const b = chercher(stbl, type);
+        return b ? contenuDe(b) + 4 : 0;
+      };
+      const stts = table("stts"), ctts = table("ctts"), stss = table("stss");
+      const stsc = table("stsc"), stsz = table("stsz"), stco = table("stco"), co64 = table("co64");
+      const mdhd = chercher(piste, "mdia", "mdhd");
+      if (!stts || !stsc || !stsz || !(stco || co64) || !mdhd) return null;
+      const echelle = vue.getUint32(contenuDe(mdhd) + (moov[contenuDe(mdhd)] === 1 ? 20 : 12));
+      const nombre = vue.getUint32(stsz + 4);
+      if (!nombre || !echelle) return null; // MP4 fragmenté : l'index est ailleurs
+
+      const tailleFixe = vue.getUint32(stsz);
+      const images = Array.from({ length: nombre }, (_, i) => ({
+        taille: tailleFixe || vue.getUint32(stsz + 8 + i * 4), position: 0, instant: 0, duree: 0, cle: !stss
+      }));
+      let n = 0;
+      let instant = 0;
+      for (let i = 0; i < vue.getUint32(stts); i++) {
+        const duree = vue.getUint32(stts + 8 + i * 8);
+        for (let j = vue.getUint32(stts + 4 + i * 8); j > 0 && n < nombre; j--, n++) {
+          images[n].instant = instant;
+          images[n].duree = duree;
+          instant += duree;
+        }
+      }
+      if (n < nombre) return null;
+      if (ctts) {
+        n = 0;
+        for (let i = 0; i < vue.getUint32(ctts); i++) {
+          const decalage = vue.getInt32(ctts + 8 + i * 8);
+          for (let j = vue.getUint32(ctts + 4 + i * 8); j > 0 && n < nombre; j--, n++) images[n].instant += decalage;
+        }
+      }
+      if (stss) {
+        for (let i = 0; i < vue.getUint32(stss); i++) {
+          const cle = images[vue.getUint32(stss + 4 + i * 4) - 1];
+          if (cle) cle.cle = true;
+        }
+      }
+      n = 0;
+      let regle = 0;
+      for (let i = 0; i < vue.getUint32(stco || co64) && n < nombre; i++) {
+        while (regle + 1 < vue.getUint32(stsc) && vue.getUint32(stsc + 4 + (regle + 1) * 12) <= i + 1) regle++;
+        let position = stco ? vue.getUint32(stco + 4 + i * 4) : Number(vue.getBigUint64(co64 + 4 + i * 8));
+        for (let j = vue.getUint32(stsc + 8 + regle * 12); j > 0 && n < nombre; j--, n++) {
+          images[n].position = position;
+          position += images[n].taille;
+        }
+      }
+      if (n < nombre || !images[0].cle) return null;
+
+      // 5. Décalage prévu par le fichier (elst) : on passe aux secondes réelles d'affichage
+      let depart = 0;
+      const elst = chercher(piste, "edts", "elst");
+      const mvhd = chercher(racine, "mvhd");
+      if (elst && mvhd) {
+        const echelleFilm = vue.getUint32(contenuDe(mvhd) + (moov[contenuDe(mvhd)] === 1 ? 20 : 12));
+        const base = contenuDe(elst);
+        const longue = moov[base] === 1;
+        for (let i = 0; i < vue.getUint32(base + 4); i++) {
+          const p = base + 8 + i * (longue ? 20 : 12);
+          const debut = longue ? Number(vue.getBigInt64(p + 8)) : vue.getInt32(p + 4);
+          if (debut >= 0) {
+            depart -= debut / echelle;
+            break;
+          }
+          depart += (longue ? Number(vue.getBigUint64(p)) : vue.getUint32(p)) / echelleFilm;
+        }
+      }
+
+      // 6. Cadence d'origine : la durée d'image la plus courante. Au-delà de 30 images/s, on divise (60 → 30)
+      const durees = images.map(i => i.duree).filter(d => d > 0).sort((a, b) => a - b);
+      const cadence = durees.length ? echelle / durees[durees.length >> 1] : 30;
+      const fps = Math.max(10, Math.round(cadence / Math.ceil((cadence - 0.5) / 30)));
+
+      // 7. Vidéo filmée téléphone tourné : angle à appliquer aux images
+      const tkhd = chercher(piste, "tkhd");
+      const matrice = tkhd ? contenuDe(tkhd) + (moov[contenuDe(tkhd)] === 1 ? 52 : 40) : 0;
+      const angle = matrice ? Math.round(Math.atan2(vue.getInt32(matrice + 4), vue.getInt32(matrice)) / (Math.PI / 2)) : 0;
+
+      images.forEach(i => {
+        i.instant = Math.round((i.instant / echelle + depart) * 1e6); // microsecondes
+        i.duree = Math.round(i.duree / echelle * 1e6);
+      });
+      return { fichier, codec, config, images, fps, quarts: (angle + 4) % 4 };
+    }
+    // Attend que la file d'un décodeur ou d'un encodeur se vide un peu, même si l'onglet est en arrière-plan
+    async function attendreFile(codeur, file, maximum) {
+      while (codeur.state === "configured" && codeur[file] > maximum) {
+        await new Promise(resolu => {
+          const suite = () => {
+            clearTimeout(delai);
+            codeur.removeEventListener("dequeue", suite);
+            resolu();
+          };
+          const delai = setTimeout(suite, 200);
+          codeur.addEventListener("dequeue", suite);
+        });
+      }
+    }
+    // Décode TOUTES les images du fichier, une par une et dans l'ordre d'affichage, sans jouer la vidéo.
+    // Rien ne dépend de la vitesse de l'appareil : aucune image ne peut être sautée.
+    async function decoderImages(piste, recevoir, encodeur) {
+      const echec = message => Object.assign(new Error(message), { decodage: true });
+      const reglages = { codec: piste.codec };
+      if (piste.config) reglages.description = piste.config;
+
+      let accepte = false;
+      try {
+        accepte = (await VideoDecoder.isConfigSupported(reglages)).supported;
+      } catch {
+        accepte = false;
+      }
+      if (!accepte) throw echec("Format non décodable image par image.");
+
+      let recues = 0;
+      let erreur = null;
+      const decodeur = new VideoDecoder({
+        output: image => {
+          recues++;
+          try {
+            if (!erreur) recevoir(image, image.timestamp / 1e6);
+          } catch (e) {
+            erreur = e;
+          } finally {
+            image.close();
+          }
+        },
+        error: () => { erreur = erreur || echec("Le décodage de la vidéo a échoué."); }
+      });
+
+      try {
+        decodeur.configure(reglages);
+
+        // Lecture du fichier par tranches de 4 Mo
+        let tranche = new Uint8Array(0);
+        let debutTranche = 0;
+        for (const i of piste.images) {
+          if (erreur) throw erreur;
+          if (i.position < debutTranche || i.position + i.taille > debutTranche + tranche.length) {
+            debutTranche = i.position;
+            tranche = new Uint8Array(await piste.fichier.slice(i.position, i.position + Math.max(i.taille, 4000000)).arrayBuffer());
+            if (tranche.length < i.taille) throw echec("Fichier incomplet.");
+          }
+          const debut = i.position - debutTranche;
+          decodeur.decode(new EncodedVideoChunk({
+            type: i.cle ? "key" : "delta",
+            timestamp: i.instant,
+            duration: i.duree,
+            data: tranche.subarray(debut, debut + i.taille)
+          }));
+          await attendreFile(decodeur, "decodeQueueSize", 6);
+          await attendreFile(encodeur, "encodeQueueSize", 8);
+        }
+        if (!erreur) await decodeur.flush().catch(() => { erreur = erreur || echec("Le décodage de la vidéo a échoué."); });
+        if (erreur) throw erreur;
+        if (recues < piste.images.length * 0.95) throw echec("Des images manquent après décodage.");
+      } finally {
+        if (decodeur.state !== "closed") decodeur.close();
+      }
+    }
     // Renvoie { contenu, avecSon } : la vidéo prête à envoyer (en base64)
     async function preparerVideo(fichier, suivi = () => {}) {
       const estVideo = fichier.type.startsWith("video/") || /[.](mp4|m4v|mov|webm|mkv|avi|3gp|mpg|mpeg|ts)$/i.test(fichier.name);
       if (!estVideo) throw new Error("Ce fichier n'est pas une vidéo.");
+
+      await lireLimiteVideo();
 
       // Déjà un MP4 H.264 assez léger : on garde la qualité d'origine, on place juste l'index au début
       if (fichier.size <= VIDEO_LIMITE && (fichier.type === "video/mp4" || fichier.type === "video/quicktime")) {
@@ -4707,7 +4957,10 @@ const MENTIONS = {
         const piste = await lirePisteSon(fichier).catch(() => null);
         // Le son aussi doit être lisible partout (certains MOV ont un son brut que les navigateurs refusent)
         const sonLisible = !piste || ["mp4a", "Opus"].includes(piste.format);
-        if (estH264(octets) && sonLisible) return { contenu: enBase64(optimiserMp4(octets)), avecSon: !!piste };
+        // Idem pour l'image : les profils H.264 rares (10 bits, 4:4:4) ne s'affichent pas dans tous les navigateurs
+        const image = await lirePisteVideo(fichier).catch(() => null);
+        const imageLisible = !image || /^avc1[.](42|4d|58|64)/.test(image.codec);
+        if (estH264(octets) && sonLisible && imageLisible) return { contenu: enBase64(optimiserMp4(octets)), avecSon: !!piste };
       }
       // Sinon (autre format, HEVC, trop lourde…) : conversion
       const { mp4, avecSon } = await convertirVideo(fichier, suivi);
